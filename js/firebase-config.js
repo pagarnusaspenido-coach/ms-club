@@ -1,8 +1,3 @@
-// Import the functions you need from the SDKs you need
-import { initializeApp } from "firebase/app";
-import { getAnalytics } from "firebase/analytics";
-// TODO: Add SDKs for Firebase products that you want to use
-// https://firebase.google.com/docs/web/setup#available-libraries
 
 // Your web app's Firebase configuration
 // For Firebase JS SDK v7.20.0 and later, measurementId is optional
@@ -16,6 +11,8 @@ const firebaseConfig = {
   measurementId: "G-6LZ2W803H3"
 };
 
-// Initialize Firebase
-const app = initializeApp(firebaseConfig);
-const analytics = getAnalytics(app);
+// Opsional tetapi disarankan: kunci situs reCAPTCHA v3 untuk Firebase App Check.
+export const appCheckSiteKey = '';
+
+// Wilayah Cloud Functions (harus sama dengan wilayah di functions/index.js).
+export const functionsRegion = 'us-central1';
