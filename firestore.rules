@@ -1,0 +1,210 @@
+rules_version = '2';
+
+// Aturan keamanan MS CLUB (versi 2).
+// Prinsip: data hanya bisa dibaca atau ditulis sesuai peran dan ranting.
+// Peran dan daftar ranting disimpan di users/{uid} dan HANYA admin yang bisa mengubahnya.
+//   anggota  : melihat dan melengkapi data dirinya sendiri
+//   operator : mengelola sesi tes, input hasil, berita, profil tim di rantingnya (tanpa data pribadi atlet)
+//   pelatih  : seperti operator + verifikasi atlet, data pribadi atlet, catatan pelatih, meninjau saran Gemini
+//   admin    : semuanya
+// Data pribadi atlet (WA, alamat, orang tua, tinggi/berat) ada di anggota/{id}/pribadi/data,
+// terpisah dari data utama supaya operator dan pihak lain tidak bisa membacanya.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ---------- fungsi bantu ----------
+    function masuk() { return request.auth != null; }
+    function profil() { return get(/databases/$(database)/documents/users/$(request.auth.uid)).data; }
+    function peran() { return profil().get('role', 'anggota'); }
+    function daftarRanting() { return profil().get('rantingList', []); }
+    function admin() { return masuk() && peran() == 'admin'; }
+    function adminAtauOperator() { return masuk() && peran() in ['admin', 'operator']; }
+    function stafRanting(r) { return masuk() && peran() in ['operator', 'pelatih'] && r in daftarRanting(); }
+    function pelatihRanting(r) { return masuk() && peran() == 'pelatih' && r in daftarRanting(); }
+    function dataAtlet(aid) { return get(/databases/$(database)/documents/anggota/$(aid)).data; }
+    function pemilikAtlet(aid) { return masuk() && dataAtlet(aid).get('uid', null) == request.auth.uid; }
+    function stafAtlet(aid) { return stafRanting(dataAtlet(aid).ranting); }
+    function pelatihAtlet(aid) { return pelatihRanting(dataAtlet(aid).ranting); }
+    function hanyaUbah(daftar) { return request.resource.data.diff(resource.data).affectedKeys().hasOnly(daftar); }
+    function teks(nilai, maks) { return nilai is string && nilai.size() <= maks; }
+
+    // ---------- akun pengguna ----------
+    match /users/{uid} {
+      allow read: if masuk() && (request.auth.uid == uid || admin());
+      // Pendaftaran mandiri hanya boleh sebagai 'anggota' dan tanpa ranting.
+      allow create: if masuk() && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['nama', 'email', 'role', 'dibuatPada'])
+        && request.resource.data.role == 'anggota'
+        && teks(request.resource.data.nama, 80);
+      allow update: if admin()
+        || (masuk() && request.auth.uid == uid && hanyaUbah(['nama']) && teks(request.resource.data.nama, 80));
+      allow delete: if false;
+    }
+
+    // ---------- data umum (boleh dibaca siapa saja, hanya berisi hal yang memang publik) ----------
+    match /ranting/{rid} {
+      allow read: if true;
+      allow write: if admin();
+
+      // Draf saran Gemini untuk kontingen. Dibuat oleh Cloud Function (melewati aturan ini).
+      match /saran_gemini/{sid} {
+        allow read: if admin() || pelatihRanting(rid);
+        allow update: if (admin() || pelatihRanting(rid))
+          && hanyaUbah(['status', 'ditinjauOleh', 'ditinjauPada'])
+          && request.resource.data.status in ['menunggu', 'disetujui', 'disembunyikan'];
+        allow create, delete: if false;
+      }
+    }
+    match /berita/{id} {
+      allow read: if true;
+      allow create, update: if adminAtauOperator()
+        && request.resource.data.keys().hasOnly(['judul', 'konten', 'penulis', 'dibuatPada', 'diubahPada'])
+        && teks(request.resource.data.judul, 150) && request.resource.data.judul.size() > 0
+        && teks(request.resource.data.konten, 10000);
+      allow delete: if adminAtauOperator();
+    }
+    match /pengaturan_web/{id} {
+      allow read: if true;
+      allow write: if adminAtauOperator()
+        && request.resource.data.keys().hasOnly(['namaTim', 'profil', 'footer', 'instagram', 'facebook', 'youtube', 'logoUrl'])
+        && teks(request.resource.data.get('namaTim', ''), 80)
+        && teks(request.resource.data.get('profil', ''), 5000)
+        && teks(request.resource.data.get('footer', ''), 500)
+        && teks(request.resource.data.get('instagram', ''), 200)
+        && teks(request.resource.data.get('facebook', ''), 200)
+        && teks(request.resource.data.get('youtube', ''), 200)
+        && teks(request.resource.data.get('logoUrl', ''), 300);
+    }
+    // Angka ringkas untuk halaman Keanggotaan (jumlah saja, tanpa nama).
+    match /statistik/{id} { allow read: if true; allow write: if admin(); }
+
+    // ---------- data acuan (pengguna yang masuk boleh baca, hanya admin yang menulis) ----------
+    match /norma_tes/{id} { allow read: if masuk(); allow write: if admin(); }
+    match /bank_latihan/{id} { allow read: if masuk(); allow write: if admin(); }
+    match /pengaturan/{id} { allow read: if masuk(); allow write: if admin(); }
+
+    // ---------- sesi tes (milik satu ranting) ----------
+    match /tes_sesi/{sid} {
+      allow read: if admin() || stafRanting(resource.data.ranting);
+      allow create: if admin() || (stafRanting(request.resource.data.ranting)
+        && request.resource.data.keys().hasOnly(['nama', 'tanggal', 'ranting', 'catatan', 'dibuatOleh', 'dibuatPada'])
+        && teks(request.resource.data.nama, 100) && request.resource.data.nama.size() > 0
+        && request.resource.data.tanggal is string && request.resource.data.tanggal.size() == 10
+        && teks(request.resource.data.get('catatan', ''), 300));
+      allow update: if admin() || (stafRanting(resource.data.ranting)
+        && hanyaUbah(['nama', 'catatan'])
+        && teks(request.resource.data.nama, 100) && request.resource.data.nama.size() > 0
+        && teks(request.resource.data.get('catatan', ''), 300));
+      allow delete: if admin();
+    }
+
+    // ---------- atlet ----------
+    function dasarAtletValid() {
+      return teks(request.resource.data.nama, 80) && request.resource.data.nama.size() > 0
+        && request.resource.data.tglLahir is string && request.resource.data.tglLahir.size() == 10
+        && request.resource.data.jk in ['L', 'P']
+        && teks(request.resource.data.get('sabuk', ''), 30)
+        && request.resource.data.get('status', 'aktif') in ['aktif', 'pending', 'nonaktif'];
+    }
+    match /anggota/{aid} {
+      allow read: if admin()
+        || stafRanting(resource.data.ranting)
+        || (masuk() && resource.data.get('uid', null) == request.auth.uid);
+
+      allow create: if admin()
+        // Staf menambah atlet di rantingnya; belum terhubung ke akun; langsung aktif.
+        || (stafRanting(request.resource.data.ranting)
+            && request.resource.data.keys().hasOnly(['nama', 'tglLahir', 'jk', 'ranting', 'uid', 'status', 'sabuk', 'dibuatOleh', 'dibuatPada'])
+            && dasarAtletValid()
+            && request.resource.data.get('uid', null) == null
+            && request.resource.data.get('status', 'aktif') == 'aktif')
+        // Atlet mendaftar sendiri: id dokumen = id akunnya, status menunggu verifikasi pelatih.
+        || (masuk() && aid == request.auth.uid
+            && request.resource.data.keys().hasOnly(['nama', 'tglLahir', 'jk', 'ranting', 'uid', 'status', 'sabuk', 'dibuatOleh', 'dibuatPada'])
+            && dasarAtletValid()
+            && request.resource.data.uid == request.auth.uid
+            && request.resource.data.status == 'pending'
+            && exists(/databases/$(database)/documents/ranting/$(request.resource.data.ranting)));
+
+      allow update: if admin()
+        // Staf mengubah data atlet di rantingnya tanpa memindahkan ranting atau akun yang terhubung.
+        // Hanya pelatih yang boleh mengubah status (verifikasi).
+        || (stafRanting(resource.data.ranting)
+            && request.resource.data.ranting == resource.data.ranting
+            && request.resource.data.get('uid', null) == resource.data.get('uid', null)
+            && dasarAtletValid()
+            && (request.resource.data.get('status', 'aktif') == resource.data.get('status', 'aktif')
+                || pelatihRanting(resource.data.ranting)))
+        // Atlet menghubungkan akun dengan kode atlet selama belum dipakai.
+        || (masuk() && resource.data.get('uid', null) == null
+            && request.resource.data.uid == request.auth.uid
+            && hanyaUbah(['uid']))
+        // Atlet mengubah datanya sendiri: nama, tanggal lahir, jenis kelamin hanya selagi menunggu verifikasi.
+        || (masuk() && resource.data.get('uid', null) == request.auth.uid
+            && dasarAtletValid()
+            && ((resource.data.get('status', 'aktif') == 'pending' && hanyaUbah(['nama', 'tglLahir', 'jk', 'sabuk']))
+                || hanyaUbah(['sabuk'])));
+      allow delete: if admin();
+
+      // Data pribadi: hanya admin, pelatih di ranting yang sama, dan atlet yang bersangkutan.
+      match /pribadi/data {
+        allow read: if admin() || pelatihAtlet(aid) || pemilikAtlet(aid);
+        allow create, update: if (admin() || pelatihAtlet(aid) || pemilikAtlet(aid))
+          && request.resource.data.keys().hasOnly(['tempatLahir', 'noWa', 'namaOrtu', 'noWaOrtu', 'alamat', 'tinggi', 'berat', 'diperbarui'])
+          && teks(request.resource.data.get('tempatLahir', ''), 60)
+          && teks(request.resource.data.get('noWa', ''), 20)
+          && teks(request.resource.data.get('namaOrtu', ''), 80)
+          && teks(request.resource.data.get('noWaOrtu', ''), 20)
+          && teks(request.resource.data.get('alamat', ''), 200)
+          && (request.resource.data.get('tinggi', null) == null
+              || (request.resource.data.tinggi is number && request.resource.data.tinggi >= 30 && request.resource.data.tinggi <= 250))
+          && (request.resource.data.get('berat', null) == null
+              || (request.resource.data.berat is number && request.resource.data.berat >= 5 && request.resource.data.berat <= 250));
+        allow delete: if admin();
+      }
+
+      // Hasil tes: satu dokumen per sesi (id dokumen = id sesi).
+      match /hasil_tes/{hid} {
+        allow read: if admin() || stafAtlet(aid) || pemilikAtlet(aid);
+        allow create, update: if admin() || (stafAtlet(aid)
+          && dataAtlet(aid).get('status', 'aktif') == 'aktif'
+          && request.resource.data.anggotaId == aid
+          && request.resource.data.ranting == dataAtlet(aid).ranting
+          && request.resource.data.sesiId == hid
+          && request.resource.data.nilai is map
+          && request.resource.data.sisi is map
+          && exists(/databases/$(database)/documents/tes_sesi/$(hid))
+          && get(/databases/$(database)/documents/tes_sesi/$(hid)).data.ranting == dataAtlet(aid).ranting
+          && request.resource.data.tanggal == get(/databases/$(database)/documents/tes_sesi/$(hid)).data.tanggal);
+        allow delete: if admin() || pelatihAtlet(aid);
+      }
+
+      // Draf Gemini untuk atlet. Dibuat oleh Cloud Function. Atlet hanya melihat yang disetujui.
+      match /saran_gemini/{sid} {
+        allow read: if admin() || pelatihAtlet(aid)
+          || (pemilikAtlet(aid) && resource.data.status == 'disetujui');
+        allow update: if (admin() || pelatihAtlet(aid))
+          && hanyaUbah(['status', 'ditinjauOleh', 'ditinjauPada'])
+          && request.resource.data.status in ['menunggu', 'disetujui', 'disembunyikan'];
+        allow create, delete: if false;
+      }
+    }
+
+    // Untuk radar kontingen dan ranking: membaca hasil tes satu ranting dalam satu kueri.
+    // Kueri staf HARUS memakai where('ranting', '==', rantingSaya).
+    match /{path=**}/hasil_tes/{hid} {
+      allow read: if admin() || stafRanting(resource.data.ranting);
+    }
+
+    // Catatan pelatih per atlet (id dokumen = id atlet).
+    match /catatan_pelatih/{aid} {
+      allow read: if admin() || stafAtlet(aid) || pemilikAtlet(aid);
+      allow create, update: if admin() || (pelatihAtlet(aid)
+        && request.resource.data.ranting == dataAtlet(aid).ranting
+        && teks(request.resource.data.teks, 1000));
+      allow delete: if admin() || pelatihAtlet(aid);
+    }
+
+    // Selain yang tertulis di atas, semuanya ditolak (termasuk gemini_batas yang hanya dipakai Cloud Function).
+  }
+}
