@@ -1,17 +1,21 @@
-// ISI file ini dengan konfigurasi Web App dari Firebase Console:
-// Project settings > General > Your apps > Web app > SDK setup and configuration.
-// Konfigurasi ini BOLEH publik. Yang melindungi data adalah aturan Firestore (firestore.rules).
-export const firebaseConfig = {
-  apiKey: 'ISI_API_KEY',
-  authDomain: 'ISI_PROJECT_ID.firebaseapp.com',
-  projectId: 'ISI_PROJECT_ID',
-  storageBucket: 'ISI_PROJECT_ID.appspot.com',
-  messagingSenderId: 'ISI',
-  appId: 'ISI',
+// Import the functions you need from the SDKs you need
+import { initializeApp } from "firebase/app";
+import { getAnalytics } from "firebase/analytics";
+// TODO: Add SDKs for Firebase products that you want to use
+// https://firebase.google.com/docs/web/setup#available-libraries
+
+// Your web app's Firebase configuration
+// For Firebase JS SDK v7.20.0 and later, measurementId is optional
+const firebaseConfig = {
+  apiKey: "AIzaSyCFQi2yHe7SllH9GqlFYTAdAfI-o9LImqA",
+  authDomain: "ms-club-af0c3.firebaseapp.com",
+  projectId: "ms-club-af0c3",
+  storageBucket: "ms-club-af0c3.firebasestorage.app",
+  messagingSenderId: "482479242357",
+  appId: "1:482479242357:web:f0e3763b4029eaf87a4c3c",
+  measurementId: "G-6LZ2W803H3"
 };
 
-// Opsional tetapi disarankan: kunci situs reCAPTCHA v3 untuk Firebase App Check.
-export const appCheckSiteKey = '';
-
-// Wilayah Cloud Functions (harus sama dengan wilayah di functions/index.js).
-export const functionsRegion = 'us-central1';
+// Initialize Firebase
+const app = initializeApp(firebaseConfig);
+const analytics = getAnalytics(app);
