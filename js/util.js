@@ -216,5 +216,5 @@ export function unduhTeks(nama, teks, tipe = 'text/csv') {
   const b = new Blob([teks], { type: tipe + ';charset=utf-8' }); const a = document.createElement('a');
   a.href = URL.createObjectURL(b); a.download = nama; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
 }
-export const SABUK = ['Polos', 'Putih', 'Putih Hijau', 'Hijau', 'Hijau Biru', 'Biru', 'Biru Merah', 'Merah', 'Kuning', 'Hitam', 'Pelatih'];
+export const SABUK = ['Polos', 'Putih', 'Kuning', 'Merah', 'Biru', 'Cokelat', 'Hitam'];
 export const optSabuk = (v) => `<option value="">-- pilih --</option>${SABUK.map((s) => `<option ${s === v ? 'selected' : ''}>${s}</option>`).join('')}${v && !SABUK.includes(v) ? `<option selected>${esc(v)}</option>` : ''}`;
