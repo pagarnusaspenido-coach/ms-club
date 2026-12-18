@@ -68,81 +68,87 @@ exports.saranGemini = onCall(
     // enforceAppCheck: true, // aktifkan setelah Firebase App Check siap di halaman web
   },
   async (req) => {
-    if (!req.auth) throw new HttpsError('unauthenticated', 'Silakan masuk dahulu.');
-    const uid = req.auth.uid;
-
-    const [pengguna, fitur] = await Promise.all([db.doc(`users/${uid}`).get(), db.doc('pengaturan/fitur').get()]);
-    const p = pengguna.exists ? pengguna.data() : {};
-    if (!['pelatih', 'admin'].includes(p.role)) throw new HttpsError('permission-denied', 'Hanya pelatih atau admin.');
-    const f = fitur.exists ? fitur.data() : {};
-    if (f.gemini === false) throw new HttpsError('failed-precondition', 'Fitur AI dimatikan admin.');
-
-    // jeda antarpanggilan per pengguna
-    const batasRef = db.doc(`gemini_batas/${uid}`);
-    const batas = await batasRef.get();
-    const sekarang = Date.now();
-    if (batas.exists && sekarang - batas.data().terakhir < JEDA_DETIK * 1000) {
-      throw new HttpsError('resource-exhausted', `Tunggu ${JEDA_DETIK} detik sebelum meminta lagi.`);
-    }
-
-    const d = req.data || {};
-    let teksPrompt;
-    if (d.scope === 'atlet') {
-      const aSnap = await db.doc(`anggota/${String(d.anggotaId)}`).get();
-      if (!aSnap.exists) throw new HttpsError('not-found', 'Atlet tidak ditemukan.');
-      const a = aSnap.data();
-      if (p.role !== 'admin' && !(Array.isArray(p.rantingList) && p.rantingList.includes(a.ranting))) throw new HttpsError('permission-denied', 'Atlet bukan dari ranting Anda.');
-      const data = {
-        usia: angka(d.usia, 3, 99), jk: d.jk === 'P' ? 'P' : 'L', kelompok: skorKelompok(d.kelompok),
-        tinggi: angka(d.tinggi, 30, 250), berat: angka(d.berat, 5, 250),
-        akhir: angka(d.akhir, 0, 5), huruf: ['A', 'B', 'C', 'D', 'E', '-'].includes(d.huruf) ? d.huruf : '-',
-        jumlahSesi: angka(d.jumlahSesi, 0, 6) ?? 0, prioritas: daftarKelompok(d.prioritas),
-      };
-      teksPrompt = promptAtlet(data);
-    } else if (d.scope === 'ranting') {
-      const rid = String(d.ranting || '');
-      if (p.role !== 'admin' && !(Array.isArray(p.rantingList) && p.rantingList.includes(rid))) throw new HttpsError('permission-denied', 'Bukan ranting Anda.');
-      const rSnap = await db.doc(`ranting/${rid}`).get();
-      if (!rSnap.exists) throw new HttpsError('not-found', 'Ranting tidak ditemukan.');
-      const bawah = {};
-      KELOMPOK.forEach((k) => { bawah[k] = angka(d.bawahCukup && d.bawahCukup[k], 0, 1000) ?? 0; });
-      const jadwal = (Array.isArray(d.jadwal) ? d.jadwal : []).slice(0, 14).map((j) => ({ hari: HARI.includes(j && j.hari) ? j.hari : 'Hari latihan', menit: angka(j && j.menit, 0, 600) ?? 0 }));
-      const data = {
-        jumlahAtlet: angka(d.jumlahAtlet, 0, 1000) ?? 0, jumlahL: angka(d.jumlahL, 0, 1000) ?? 0, jumlahP: angka(d.jumlahP, 0, 1000) ?? 0,
-        rata: skorKelompok(d.rata), bawahCukup: bawah, prioritas: daftarKelompok(d.prioritas), jadwal, menitPerMinggu: angka(d.menitPerMinggu, 0, 6000) ?? 0,
-      };
-      if (!data.jumlahAtlet) throw new HttpsError('failed-precondition', 'Belum ada data tes di ranting ini.');
-      if (!data.jadwal.length) throw new HttpsError('failed-precondition', 'Jadwal latihan belum diisi.');
-      teksPrompt = promptRanting(data);
-    } else if (d.scope === 'uji') {
-      if (p.role !== 'admin') throw new HttpsError('permission-denied', 'Hanya admin.');
-      teksPrompt = 'Balas hanya dengan kata: OK';
-    } else {
-      throw new HttpsError('invalid-argument', 'Jenis permintaan tidak dikenal.');
-    }
-
-    const kunciDoc = await db.doc('rahasia/gemini').get();
-    const kunci = kunciDoc.exists ? String(kunciDoc.data().kunci || '').trim() : '';
-    if (!kunci) throw new HttpsError('failed-precondition', 'Kunci Gemini belum dimasukkan admin (menu Konfigurasi AI).');
-    await batasRef.set({ terakhir: sekarang });
-    const model = String(f.model || MODEL_BAWAAN).replace(/[^a-zA-Z0-9._-]/g, '');
-
-    let teks;
     try {
-      const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'x-goog-api-key': kunci },
-        body: JSON.stringify({ contents: [{ parts: [{ text: teksPrompt }] }], generationConfig: { temperature: 0.4, maxOutputTokens: 1800 } }),
-      });
-      if (!res.ok) throw new Error(`Gemini HTTP ${res.status}`);
-      const json = await res.json();
-      teks = json.candidates && json.candidates[0] && json.candidates[0].content && json.candidates[0].content.parts
-        ? json.candidates[0].content.parts.map((x) => x.text || '').join('').trim() : '';
-      if (!teks) throw new Error('Jawaban kosong');
+      if (!req.auth) throw new HttpsError('unauthenticated', 'Silakan masuk dahulu.');
+      const uid = req.auth.uid;
+
+      const [pengguna, fitur] = await Promise.all([db.doc(`users/${uid}`).get(), db.doc('pengaturan/fitur').get()]);
+      const p = pengguna.exists ? pengguna.data() : {};
+      if (!['pelatih', 'admin'].includes(p.role)) throw new HttpsError('permission-denied', 'Hanya pelatih atau admin.');
+      const f = fitur.exists ? fitur.data() : {};
+      if (f.gemini === false) throw new HttpsError('failed-precondition', 'Fitur AI dimatikan admin.');
+
+      // jeda antarpanggilan per pengguna
+      const batasRef = db.doc(`gemini_batas/${uid}`);
+      const batas = await batasRef.get();
+      const sekarang = Date.now();
+      if (batas.exists && sekarang - batas.data().terakhir < JEDA_DETIK * 1000) {
+        throw new HttpsError('resource-exhausted', `Tunggu ${JEDA_DETIK} detik sebelum meminta lagi.`);
+      }
+
+      const d = req.data || {};
+      let teksPrompt;
+      if (d.scope === 'atlet') {
+        const aSnap = await db.doc(`anggota/${String(d.anggotaId)}`).get();
+        if (!aSnap.exists) throw new HttpsError('not-found', 'Atlet tidak ditemukan.');
+        const a = aSnap.data();
+        if (p.role !== 'admin' && !(Array.isArray(p.rantingList) && p.rantingList.includes(a.ranting))) throw new HttpsError('permission-denied', 'Atlet bukan dari ranting Anda.');
+        const data = {
+          usia: angka(d.usia, 3, 99), jk: d.jk === 'P' ? 'P' : 'L', kelompok: skorKelompok(d.kelompok),
+          tinggi: angka(d.tinggi, 30, 250), berat: angka(d.berat, 5, 250),
+          akhir: angka(d.akhir, 0, 5), huruf: ['A', 'B', 'C', 'D', 'E', '-'].includes(d.huruf) ? d.huruf : '-',
+          jumlahSesi: angka(d.jumlahSesi, 0, 6) ?? 0, prioritas: daftarKelompok(d.prioritas),
+        };
+        teksPrompt = promptAtlet(data);
+      } else if (d.scope === 'ranting') {
+        const rid = String(d.ranting || '');
+        if (p.role !== 'admin' && !(Array.isArray(p.rantingList) && p.rantingList.includes(rid))) throw new HttpsError('permission-denied', 'Bukan ranting Anda.');
+        const rSnap = await db.doc(`ranting/${rid}`).get();
+        if (!rSnap.exists) throw new HttpsError('not-found', 'Ranting tidak ditemukan.');
+        const bawah = {};
+        KELOMPOK.forEach((k) => { bawah[k] = angka(d.bawahCukup && d.bawahCukup[k], 0, 1000) ?? 0; });
+        const jadwal = (Array.isArray(d.jadwal) ? d.jadwal : []).slice(0, 14).map((j) => ({ hari: HARI.includes(j && j.hari) ? j.hari : 'Hari latihan', menit: angka(j && j.menit, 0, 600) ?? 0 }));
+        const data = {
+          jumlahAtlet: angka(d.jumlahAtlet, 0, 1000) ?? 0, jumlahL: angka(d.jumlahL, 0, 1000) ?? 0, jumlahP: angka(d.jumlahP, 0, 1000) ?? 0,
+          rata: skorKelompok(d.rata), bawahCukup: bawah, prioritas: daftarKelompok(d.prioritas), jadwal, menitPerMinggu: angka(d.menitPerMinggu, 0, 6000) ?? 0,
+        };
+        if (!data.jumlahAtlet) throw new HttpsError('failed-precondition', 'Belum ada data tes di ranting ini.');
+        if (!data.jadwal.length) throw new HttpsError('failed-precondition', 'Jadwal latihan belum diisi.');
+        teksPrompt = promptRanting(data);
+      } else if (d.scope === 'uji') {
+        if (p.role !== 'admin') throw new HttpsError('permission-denied', 'Hanya admin.');
+        teksPrompt = 'Balas hanya dengan kata: OK';
+      } else {
+        throw new HttpsError('invalid-argument', 'Jenis permintaan tidak dikenal.');
+      }
+
+      const kunciDoc = await db.doc('rahasia/gemini').get();
+      const kunci = kunciDoc.exists ? String(kunciDoc.data().kunci || '').trim() : '';
+      if (!kunci) throw new HttpsError('failed-precondition', 'Kunci Gemini belum dimasukkan admin (menu Konfigurasi AI).');
+      await batasRef.set({ terakhir: sekarang });
+      const model = String(f.model || MODEL_BAWAAN).replace(/[^a-zA-Z0-9._-]/g, '');
+
+      let teks;
+      try {
+        const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'x-goog-api-key': kunci },
+          body: JSON.stringify({ contents: [{ parts: [{ text: teksPrompt }] }], generationConfig: { temperature: 0.4, maxOutputTokens: 1800 } }),
+        });
+        if (!res.ok) { const rincian = (await res.text().catch(() => '')).slice(0, 300); throw new Error(`Gemini HTTP ${res.status} ${rincian}`); }
+        const json = await res.json();
+        teks = json.candidates && json.candidates[0] && json.candidates[0].content && json.candidates[0].content.parts
+          ? json.candidates[0].content.parts.map((x) => x.text || '').join('').trim() : '';
+        if (!teks) throw new Error('Jawaban kosong');
+      } catch (e) {
+        console.error('Gemini gagal:', e.message);
+        throw new HttpsError('unavailable', 'Gemini menolak permintaan (' + String(e.message).slice(0, 160) + '). Periksa kunci API dan nama model. Saran otomatis tetap dapat dipakai.');
+      }
+      return { teks: teks.slice(0, 5500), model };
     } catch (e) {
-      console.error('Gemini gagal:', e.message);
-      throw new HttpsError('unavailable', 'Layanan Gemini sedang tidak tersedia. Saran otomatis tetap dapat dipakai.');
+      if (e instanceof HttpsError) throw e;
+      console.error('saranGemini galat tak terduga:', e && e.stack ? e.stack : e);
+      throw new HttpsError('internal', 'Kesalahan di server: ' + String((e && e.message) || e).slice(0, 200));
     }
-    return { teks: teks.slice(0, 5500), model };
   }
 );
