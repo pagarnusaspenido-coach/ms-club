@@ -87,6 +87,8 @@ export async function halamanSesiDetail(sid) {
 // ---------------- input nilai satu tes ----------------
 const fmtWaktu = (msw) => { const t = Math.floor(msw / 10); const cs = t % 100, s = Math.floor(t / 100) % 60, m = Math.floor(t / 6000); return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}.${String(cs).padStart(2, '0')}`; };
 
+import { htmlPemutar, pasangPemutar, bacaLevel, tulisLevel } from './beep.js';
+
 export async function halamanInputTes(sid, tid) {
   kerangka('<p class="loading">Memuat...</p>', 'p/tes');
   let tick = null; let pending = 0;
@@ -96,6 +98,7 @@ export async function halamanInputTes(sid, tid) {
     const t = S.tes.find((x) => x.id === tid); const sesi = await muatSesiDoc(sid);
     if (!t || !sesi) { $('#main').innerHTML = '<p>Sesi atau tes tidak ditemukan. <a href="#/p/tes">Kembali</a></p>'; return; }
     const exp = kedaluwarsa(sesi);
+    const isBeep = t.id === 'vo2max';
     const rids = sesi.rantingIds || [];
     let rAktif = rids.includes(S.rantingTes) ? S.rantingTes : rids[0];
     const cache = await muatCache(rids);
@@ -103,19 +106,20 @@ export async function halamanInputTes(sid, tid) {
     let dipilih = null;
     let wMulai = 0, wBerjalan = false, wAkum = 0;
 
-    $('#main').innerHTML = `<p><a href="#/p/tes/${esc(sid)}">&larr; ${esc(sesi.keterangan)}</a></p>${judul(t.nama, `Sesi ${esc(tglPanjang(sesi.tanggal))}. Satuan: ${esc(t.satuan)}${t.arah === 'rendah' ? ' (makin kecil makin baik)' : ''}${t.sisi ? '. Isi kiri dan kanan; nilai = kiri + kanan' : ''}. Nilai tersimpan otomatis.`)}
+    $('#main').innerHTML = `<p><a href="#/p/tes/${esc(sid)}">&larr; ${esc(sesi.keterangan)}</a></p>${judul(t.nama, `Sesi ${esc(tglPanjang(sesi.tanggal))}. Satuan: ${isBeep ? 'level.balikan, contoh 5.4' : esc(t.satuan)}${t.arah === 'rendah' ? ' (makin kecil makin baik)' : ''}${t.sisi ? '. Isi kiri dan kanan; nilai = kiri + kanan' : ''}. Nilai tersimpan otomatis.`)}
       ${exp ? '<div class="ban err">Sesi sudah lewat 30 hari: nilai hanya dapat dilihat.</div>' : ''}
       ${rids.length > 1 ? `<div class="tab" id="tabR">${rids.map((r) => `<a href="javascript:void(0)" data-r="${esc(r)}" class="${r === rAktif ? 'on' : ''}">${esc(namaRanting(r))}</a>`).join('')}</div>` : `<p class="chip">Ranting: <b>${esc(namaRanting(rAktif))}</b></p>`}
-      <div class="stopwatch" id="sw"><span class="waktu" id="wk">00:00.00</span><button id="wMulai" class="hijau">Mulai</button><button id="wReset" class="alt">Reset</button><span class="aktif-nama" id="aktifNama">Pilih baris atlet untuk mulai mengisi.</span></div>
+      ${isBeep ? htmlPemutar() + '<span id="aktifNama" class="muted"></span>' : ''}
+      ${isBeep ? '' : `<div class="stopwatch" id="sw"><span class="waktu" id="wk">00:00.00</span><button id="wMulai" class="hijau">Mulai</button><button id="wReset" class="alt">Reset</button><span class="aktif-nama" id="aktifNama">Pilih baris atlet untuk mulai mengisi.</span></div>`}
       <div class="card" style="margin-top:.8rem"><div id="tabelBox"></div></div>`;
 
     const gambarTabel = () => {
       const aktif = cache[rAktif].atlet.filter((a) => a.status === 'aktif');
       $('#tabelBox').innerHTML = `<div class="gulir"><table class="tabel-tes"><tr><th></th><th>Atlet</th><th>${t.sisi ? 'Kiri' : 'Hasil'}</th>${t.sisi ? '<th>Kanan</th>' : ''}<th>Kategori</th></tr>
         ${aktif.map((a) => { const h = hasilDari(rAktif, a.id); const s = h && h.sisi && h.sisi[t.id]; const v = h && h.nilai ? h.nilai[t.id] : null;
-          const v1 = t.sisi ? (s ? s.kiri : '') : (v ?? ''); const v2 = t.sisi ? (s ? s.kanan : '') : '';
+          const v1 = t.sisi ? (s ? s.kiri : '') : isBeep ? tulisLevel(v) : (v ?? ''); const v2 = t.sisi ? (s ? s.kanan : '') : '';
           return `<tr data-a="${esc(a.id)}" class="${dipilih === a.id ? 'dipilih' : ''}"><td class="sv"><span class="svi sv-ok">${v != null ? '✓' : ''}</span></td><td class="nm">${esc(a.nama)}<div class="muted">${hitungUmur(a.tglLahir, sesi.tanggal) ?? '-'} th · ${esc(a.jk)}</div></td>
-          <td><div class="aksi" style="flex-wrap:nowrap"><input type="number" step="any" min="0" inputmode="decimal" class="n1" value="${esc(v1)}" ${exp ? 'disabled' : ''} aria-label="${esc(a.nama)} ${t.sisi ? 'kiri' : 'hasil'}">${exp ? '' : `<button type="button" class="alt btn-isi pakai" data-w="n1" title="Isi dari stopwatch">⏱</button>`}</div></td>
+          <td><div class="aksi" style="flex-wrap:nowrap"><input type="${isBeep ? 'text' : 'number'}" ${isBeep ? 'placeholder="5.4"' : 'step="any" min="0"'} inputmode="decimal" class="n1" value="${esc(v1)}" ${exp ? 'disabled' : ''} aria-label="${esc(a.nama)} ${t.sisi ? 'kiri' : 'hasil'}">${exp || isBeep ? '' : `<button type="button" class="alt btn-isi pakai" data-w="n1" title="Isi dari stopwatch">⏱</button>`}</div></td>
           ${t.sisi ? `<td><div class="aksi" style="flex-wrap:nowrap"><input type="number" step="any" min="0" inputmode="decimal" class="n2" value="${esc(v2)}" ${exp ? 'disabled' : ''} aria-label="${esc(a.nama)} kanan">${exp ? '' : `<button type="button" class="alt btn-isi pakai" data-w="n2">⏱</button>`}</div></td>` : ''}
           <td class="kat muted">-</td></tr>`; }).join('') || `<tr><td colspan="5">Belum ada atlet aktif di ranting ini.</td></tr>`}</table></div>`;
       $$('#tabelBox tr[data-a]').forEach((tr) => { hitungKat(tr); ikat(tr); });
@@ -124,6 +128,7 @@ export async function halamanInputTes(sid, tid) {
     const nilaiBaris = (tr) => {
       const n1 = $('.n1', tr).value.trim(), n2 = t.sisi ? $('.n2', tr).value.trim() : '';
       const angkaOk = (x) => x !== '' && Number.isFinite(Number(x)) && Number(x) >= 0 && Number(x) <= 100000;
+      if (isBeep) { if (n1 === '') return { kosong: true }; const lv = bacaLevel(n1); return lv == null ? { salah: true } : { total: lv }; }
       if (!t.sisi) return n1 === '' ? { kosong: true } : angkaOk(n1) ? { total: Number(n1) } : { salah: true };
       if (n1 === '' && n2 === '') return { kosong: true };
       if (n1 === '' || n2 === '') return { setengah: true };
@@ -140,7 +145,7 @@ export async function halamanInputTes(sid, tid) {
     const simpan = async (tr) => {
       if (exp) return;
       const a = cache[rAktif].atlet.find((x) => x.id === tr.dataset.a); const n = nilaiBaris(tr);
-      if (n.salah) { tandai(tr, '!', 'sv-err'); toast('Nilai tidak valid (harus angka 0 atau lebih).', true); return; }
+      if (n.salah) { tandai(tr, '!', 'sv-err'); toast(isBeep ? 'Format salah. Tulis level.balikan, contoh 5.4.' : 'Nilai tidak valid (harus angka 0 atau lebih).', true); return; }
       if (n.setengah) { tandai(tr, '…', 'sv-load'); return; }
       const ref = doc(db, 'anggota', a.id, 'hasil_tes', sid); const lama = hasilDari(rAktif, a.id);
       const dasar = { anggotaId: a.id, ranting: rAktif, sesiId: sid, tanggal: sesi.tanggal };
@@ -157,7 +162,7 @@ export async function halamanInputTes(sid, tid) {
           let h = lama; if (!h) { h = { id: sid, ...dasar, nilai: {}, sisi: {} }; cache[rAktif].hasil.push(h); }
           h.nilai = h.nilai || {}; h.nilai[t.id] = n.total; if (t.sisi) { h.sisi = h.sisi || {}; h.sisi[t.id] = { kiri: n.kiri, kanan: n.kanan }; }
           tandai(tr, '✓', 'sv-ok');
-          $('#aktifNama').textContent = `Tersimpan: ${a.nama} = ${n.total} ${t.satuan}`;
+          $('#aktifNama').textContent = `Tersimpan: ${a.nama} = ${isBeep ? tulisLevel(n.total) : n.total} ${t.satuan}`;
         }
       } catch (er) { tandai(tr, '!', 'sv-err'); toast(`Gagal menyimpan ${a.nama}: ${pesanError(er)}`, true); }
       pending--; if (!pending) window.onbeforeunload = null;
@@ -183,14 +188,15 @@ export async function halamanInputTes(sid, tid) {
     };
     gambarTabel();
 
+    if (isBeep) S.subs.push(pasangPemutar($('#beep')));
     // stopwatch
-    const tampil = () => { $('#wk').textContent = fmtWaktu(wAkum + (wBerjalan ? performance.now() - wMulai : 0)); };
-    $('#wMulai').addEventListener('click', () => {
+    const tampil = () => { if (!$('#wk')) return; $('#wk').textContent = fmtWaktu(wAkum + (wBerjalan ? performance.now() - wMulai : 0)); };
+    if (!isBeep) $('#wMulai').addEventListener('click', () => {
       if (wBerjalan) { wAkum += performance.now() - wMulai; wBerjalan = false; $('#wMulai').textContent = 'Lanjut'; $('#wMulai').className = 'hijau'; }
       else { wMulai = performance.now(); wBerjalan = true; $('#wMulai').textContent = 'Berhenti'; $('#wMulai').className = 'bahaya'; }
       tampil();
     });
-    $('#wReset').addEventListener('click', () => { wBerjalan = false; wAkum = 0; $('#wMulai').textContent = 'Mulai'; $('#wMulai').className = 'hijau'; tampil(); });
+    if (!isBeep) $('#wReset').addEventListener('click', () => { wBerjalan = false; wAkum = 0; $('#wMulai').textContent = 'Mulai'; $('#wMulai').className = 'hijau'; tampil(); });
     tick = setInterval(tampil, 50);
 
     const tabR = $('#tabR');
