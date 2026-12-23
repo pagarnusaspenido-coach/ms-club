@@ -99,7 +99,9 @@ export async function halamanInputTes(sid, tid) {
     if (!t || !sesi) { $('#main').innerHTML = '<p>Sesi atau tes tidak ditemukan. <a href="#/p/tes">Kembali</a></p>'; return; }
     const exp = kedaluwarsa(sesi);
     const isBeep = t.id === 'vo2max';
-    const pakaiSw = !isBeep && !['kali', 'cm'].includes(t.satuan); // stopwatch hanya untuk tes berwaktu
+    const hitungKali = t.satuan === 'kali'; // push up, sit up, tendangan: stopwatch hanya penunjuk waktu, hasil diisi manual
+    const pakaiSw = !isBeep && t.satuan !== 'cm'; // stopwatch tampil di atas tabel
+    const tombolIsi = pakaiSw && !hitungKali; // tombol isi dari stopwatch hanya untuk tes berwaktu
     let pemutar = null;
     const rids = sesi.rantingIds || [];
     let rAktif = rids.includes(S.rantingTes) ? S.rantingTes : rids[0];
@@ -112,7 +114,7 @@ export async function halamanInputTes(sid, tid) {
       ${exp ? '<div class="ban err">Sesi sudah lewat 30 hari: nilai hanya dapat dilihat.</div>' : ''}
       ${rids.length > 1 ? `<div class="tab" id="tabR">${rids.map((r) => `<a href="javascript:void(0)" data-r="${esc(r)}" class="${r === rAktif ? 'on' : ''}">${esc(namaRanting(r))}</a>`).join('')}</div>` : `<p class="chip">Ranting: <b>${esc(namaRanting(rAktif))}</b></p>`}
       ${isBeep ? htmlPemutar() + '<span id="aktifNama" class="muted"></span>' : ''}
-      ${pakaiSw ? `<div class="stopwatch" id="sw"><span class="waktu" id="wk">00:00.00</span><button id="wMulai" class="hijau">Mulai</button><button id="wReset" class="alt">Reset</button><span class="aktif-nama" id="aktifNama">Pilih baris atlet untuk mulai mengisi.</span></div>` : (isBeep ? '' : '<p class="muted" id="aktifNama">Isi jumlah hasil atlet secara manual.</p>')}
+      ${pakaiSw ? `<div class="stopwatch" id="sw"><span class="waktu" id="wk">00:00.00</span><button id="wMulai" class="hijau">Mulai</button><button id="wReset" class="alt">Reset</button><span class="aktif-nama" id="aktifNama">${hitungKali ? 'Stopwatch untuk menghitung waktu tes. Isi jumlah hasil atlet secara manual pada tabel.' : 'Pilih baris atlet untuk mulai mengisi.'}</span></div>` : (isBeep ? '' : '<p class="muted" id="aktifNama">Isi jumlah hasil atlet secara manual.</p>')}
       <div class="card" style="margin-top:.8rem"><div id="tabelBox"></div></div>`;
 
     const gambarTabel = () => {
@@ -121,8 +123,8 @@ export async function halamanInputTes(sid, tid) {
         ${aktif.map((a) => { const h = hasilDari(rAktif, a.id); const s = h && h.sisi && h.sisi[t.id]; const v = h && h.nilai ? h.nilai[t.id] : null;
           const v1 = t.sisi ? (s ? s.kiri : '') : isBeep ? tulisLevel(v) : (v ?? ''); const v2 = t.sisi ? (s ? s.kanan : '') : '';
           return `<tr data-a="${esc(a.id)}" class="${dipilih === a.id ? 'dipilih' : ''}"><td class="sv"><span class="svi sv-ok">${v != null ? '✓' : ''}</span></td><td class="nm">${esc(a.nama)}<div class="muted">${hitungUmur(a.tglLahir, sesi.tanggal) ?? '-'} th · ${esc(a.jk)}</div></td>
-          <td><div class="aksi" style="flex-wrap:nowrap"><input type="${isBeep ? 'text' : 'number'}" ${isBeep ? 'placeholder="5.4"' : 'step="any" min="0"'} inputmode="decimal" class="n1" value="${esc(v1)}" ${exp ? 'disabled' : ''} aria-label="${esc(a.nama)} ${t.sisi ? 'kiri' : 'hasil'}">${exp ? '' : isBeep ? '<button type="button" class="hijau catat-beep" title="Isi dengan level.balikan yang sedang tampil">Catat</button>' : pakaiSw ? `<button type="button" class="alt btn-isi pakai" data-w="n1" title="Isi dari stopwatch">⏱</button>` : ''}</div></td>
-          ${t.sisi ? `<td><div class="aksi" style="flex-wrap:nowrap"><input type="number" step="any" min="0" inputmode="decimal" class="n2" value="${esc(v2)}" ${exp ? 'disabled' : ''} aria-label="${esc(a.nama)} kanan">${exp || !pakaiSw ? '' : `<button type="button" class="alt btn-isi pakai" data-w="n2">⏱</button>`}</div></td>` : ''}
+          <td><div class="aksi" style="flex-wrap:nowrap"><input type="${isBeep ? 'text' : 'number'}" ${isBeep ? 'placeholder="5.4"' : 'step="any" min="0"'} inputmode="decimal" class="n1" value="${esc(v1)}" ${exp ? 'disabled' : ''} aria-label="${esc(a.nama)} ${t.sisi ? 'kiri' : 'hasil'}">${exp ? '' : isBeep ? '<button type="button" class="hijau catat-beep" title="Isi dengan level.balikan yang sedang tampil">Catat</button>' : tombolIsi ? `<button type="button" class="alt btn-isi pakai" data-w="n1" title="Isi dari stopwatch">⏱</button>` : ''}</div></td>
+          ${t.sisi ? `<td><div class="aksi" style="flex-wrap:nowrap"><input type="number" step="any" min="0" inputmode="decimal" class="n2" value="${esc(v2)}" ${exp ? 'disabled' : ''} aria-label="${esc(a.nama)} kanan">${exp || !tombolIsi ? '' : `<button type="button" class="alt btn-isi pakai" data-w="n2">⏱</button>`}</div></td>` : ''}
           <td class="kat muted">-</td></tr>`; }).join('') || `<tr><td colspan="5">Belum ada atlet aktif di ranting ini.</td></tr>`}</table></div>`;
       $$('#tabelBox tr[data-a]').forEach((tr) => { hitungKat(tr); ikat(tr); });
     };
