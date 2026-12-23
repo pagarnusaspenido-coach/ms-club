@@ -93,8 +93,8 @@ export function menuPeran() {
   // sebelum biodata dilengkapi / syarat disetujui, tidak ada menu lain yang dapat dibuka
   if ((S.kedudukan === 'atlet' || S.kedudukan === 'pelatih') && (S.lengkap === false || (S.kedudukan === 'atlet' && S.persetujuan === false))) return [];
   switch (S.kedudukan) {
-    case 'admin': return [['admin/keanggotaan', 'Keanggotaan'], ['admin/norma', 'Norma tes'], ['admin/kas', 'Kas'], ['admin/inventaris', 'Inventaris'], ['admin/ai', 'Konfigurasi AI'], ['admin/web', 'Kelola web']];
-    case 'operator': return [['op/berita', 'Berita'], ['op/poster', 'Poster']];
+    case 'admin': return [['admin/keanggotaan', 'Keanggotaan'], ['admin/norma', 'Norma tes'], ['admin/kas', 'Kas'], ['admin/kastim', 'Kas team'], ['admin/inventaris', 'Inventaris'], ['admin/ai', 'Konfigurasi AI'], ['admin/web', 'Kelola web']];
+    case 'operator': return [['op/berita', 'Berita'], ['op/poster', 'Poster'], ...(S.prof && S.prof.kasTim ? [['op/kas', 'Kas team']] : [])];
     case 'pelatih': return [['p/profil', 'Profil'], ['p/atlet', 'Atlet'], ['p/kontingen', 'Kontingen'], ['p/tes', 'Input tes'], ['p/nilai', 'Nilai tes'], ['p/absensi', 'Absensi'], ['p/kas', 'Kas'], ['p/inventaris', 'Inventaris']];
     case 'atlet': return [['a/profil', 'Profil'], ['a/nilai', 'Hasil nilai'], ['a/absensi', 'Absensi'], ['a/kas', 'Kas'], ['a/inventaris', 'Inventaris'], ['a/notif', 'Notifikasi'], ['a/berita', 'Berita'], ['a/poster', 'Poster']];
     default: return [];
