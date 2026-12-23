@@ -457,17 +457,20 @@ service cloud.firestore {
         && d.jumlahSatuan is number && d.jumlahSatuan >= 0 && d.jumlahSatuan <= 100000
         && d.jumlahPcs is number && d.jumlahPcs >= 0 && d.jumlahPcs <= 1000000
         && teks(d.get('pj', ''), 80) && teks(d.get('pjId', ''), 60)
-        && d.get('tanggal', '') is string && (d.get('tanggal', '').size() == 0 || d.get('tanggal', '').size() == 10);
+        && d.get('tanggal', '') is string && (d.get('tanggal', '').size() == 0 || d.get('tanggal', '').size() == 10)
+        && teks(d.get('grup', ''), 40)
+        && d.get('dari', 1) is number && d.get('dari', 1) >= 1 && d.get('dari', 1) <= 50
+        && d.get('urut', 1) is number && d.get('urut', 1) >= 1 && d.get('urut', 1) <= d.get('dari', 1);
     }
     match /inventaris/{id} {
       allow read: if admin() || pelatihRanting(resource.data.ranting)
         || (atletMasuk() && resource.data.ranting == rantingSaya());
       allow create: if pelatihRanting(request.resource.data.ranting)
-        && request.resource.data.keys().hasOnly(['ranting', 'nama', 'keterangan', 'jumlahSatuan', 'satuan', 'jumlahPcs', 'pj', 'pjId', 'tanggal', 'dibuatPada', 'diperbarui'])
+        && request.resource.data.keys().hasOnly(['ranting', 'nama', 'keterangan', 'jumlahSatuan', 'satuan', 'jumlahPcs', 'pj', 'pjId', 'tanggal', 'dibuatPada', 'diperbarui', 'grup', 'urut', 'dari'])
         && invValid();
       allow update: if (pelatihRanting(resource.data.ranting)
           && request.resource.data.ranting == resource.data.ranting
-          && request.resource.data.keys().hasOnly(['ranting', 'nama', 'keterangan', 'jumlahSatuan', 'satuan', 'jumlahPcs', 'pj', 'pjId', 'tanggal', 'dibuatPada', 'diperbarui'])
+          && request.resource.data.keys().hasOnly(['ranting', 'nama', 'keterangan', 'jumlahSatuan', 'satuan', 'jumlahPcs', 'pj', 'pjId', 'tanggal', 'dibuatPada', 'diperbarui', 'grup', 'urut', 'dari'])
           && invValid())
         || (masuk() && adaAtlet(request.auth.uid) && statusAtlet(request.auth.uid) == 'aktif'
           && resource.data.ranting == rantingSaya()
