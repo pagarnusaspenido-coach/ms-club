@@ -448,6 +448,25 @@ service cloud.firestore {
       allow delete: if pelatihRanting(resource.data.ranting);
     }
 
+    // ---------- kas team (kas tim MS CLUB di luar kas ranting): admin dan operator yang diberi akses kasTim oleh admin ----------
+    function kasTim() { return admin() || (operator() && profil().get('kasTim', false) == true); }
+    match /kas_tim/{id} {
+      allow read: if kasTim();
+      allow create: if kasTim()
+        && request.resource.data.keys().hasOnly(['tanggal', 'jenis', 'jumlah', 'keterangan', 'oleh', 'dibuatPada'])
+        && request.resource.data.jenis in ['masuk', 'keluar']
+        && request.resource.data.jumlah is number && request.resource.data.jumlah > 0 && request.resource.data.jumlah <= 1000000000
+        && teks(request.resource.data.keterangan, 200)
+        && request.resource.data.tanggal is string && request.resource.data.tanggal.size() == 10;
+      allow update: if kasTim()
+        && request.resource.data.keys().hasOnly(['tanggal', 'jenis', 'jumlah', 'keterangan', 'oleh', 'dibuatPada'])
+        && request.resource.data.jenis in ['masuk', 'keluar']
+        && request.resource.data.jumlah is number && request.resource.data.jumlah > 0 && request.resource.data.jumlah <= 1000000000
+        && teks(request.resource.data.keterangan, 200)
+        && request.resource.data.tanggal is string && request.resource.data.tanggal.size() == 10;
+      allow delete: if kasTim();
+    }
+
     // ---------- inventaris alat ----------
     // Pelatih: penuh (tambah, ubah, hapus). Atlet aktif: hanya menjadikan dirinya PJ (pj, pjId, tanggal). Admin: hanya baca.
     function invValid() {
