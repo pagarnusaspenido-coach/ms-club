@@ -77,3 +77,42 @@ export function halamanKasAtlet() {
     $('#isi').innerHTML = tampilKas(s.docs.map((d) => ({ id: d.id, ...d.data() })), false);
   }, (e) => { $('#isi').innerHTML = `<div class="ban err">${esc(pesanError(e))}</div>`; }));
 }
+
+// Kas team (kas tersendiri milik tim MS CLUB, di luar kas ranting). Dikelola admin dan operator yang diberi akses (kasTim).
+export function halamanKasTim(menu) {
+  kerangka(`${judul('Kas team', 'Kas tim MS CLUB, terpisah dari kas ranting. Dikelola admin dan operator yang diberi akses.')}<div id="isi"></div>`, menu);
+  let list = [];
+  $('#isi').innerHTML = `<div class="card"><h3>Tambah catatan kas team</h3><form id="fk" novalidate><div class="row">
+      <div><label for="kt">Tanggal</label><input id="kt" type="date" required value="${hariIni()}"></div>
+      <div><label for="kj">Jenis</label><select id="kj"><option value="masuk">Pemasukan</option><option value="keluar">Pengeluaran</option></select></div>
+      <div><label for="kn">Jumlah (Rp)</label><input id="kn" type="number" min="1" step="1" inputmode="numeric" required></div></div>
+      <label for="kk">Keterangan</label><input id="kk" maxlength="200" required placeholder="contoh: dana sponsor, biaya pendaftaran kejuaraan"><button type="submit">Simpan</button></form></div><div id="tabelKas"><p class="loading">Memuat...</p></div>`;
+  $('#fk').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const jumlah = Math.round(Number($('#kn').value)); const ket = $('#kk').value.trim();
+    if (!(jumlah > 0)) { toast('Jumlah harus lebih dari 0.', true); return; }
+    if (!ket) { toast('Isi keterangan.', true); return; }
+    try {
+      await addDoc(collection(db, 'kas_tim'), { tanggal: $('#kt').value, jenis: $('#kj').value, jumlah, keterangan: ket, oleh: auth.currentUser.uid, dibuatPada: serverTimestamp() });
+      $('#kn').value = ''; $('#kk').value = ''; toast('Catatan kas team tersimpan.');
+    } catch (er) { toast(pesanError(er), true); }
+  });
+  const gambar = () => {
+    $('#tabelKas').innerHTML = tampilKas(list, true);
+    $$('#tabelKas .hb').forEach((b) => b.addEventListener('click', async () => { if (!window.confirm('Hapus catatan kas team ini?')) return; try { await deleteDoc(doc(db, 'kas_tim', b.dataset.id)); toast('Dihapus.'); } catch (er) { toast(pesanError(er), true); } }));
+    $$('#tabelKas .eb').forEach((b) => b.addEventListener('click', () => {
+      const x = list.find((y) => y.id === b.dataset.id);
+      const m = modal(`<h3>Ubah catatan kas team</h3><form id="fe" novalidate><div class="row"><div><label>Tanggal</label><input id="et" type="date" value="${esc(x.tanggal)}"></div>
+        <div><label>Jenis</label><select id="ej"><option value="masuk" ${x.jenis === 'masuk' ? 'selected' : ''}>Pemasukan</option><option value="keluar" ${x.jenis === 'keluar' ? 'selected' : ''}>Pengeluaran</option></select></div>
+        <div><label>Jumlah (Rp)</label><input id="en" type="number" min="1" value="${esc(x.jumlah)}"></div></div><label>Keterangan</label><input id="ek" maxlength="200" value="${esc(x.keterangan)}">
+        <div class="aksi"><button type="submit">Simpan</button><button type="button" class="alt" id="eb">Batal</button></div></form>`);
+      $('#eb', m.kotak).addEventListener('click', m.tutup);
+      $('#fe', m.kotak).addEventListener('submit', async (e) => {
+        e.preventDefault(); const jumlah = Math.round(Number($('#en', m.kotak).value));
+        if (!(jumlah > 0) || !$('#ek', m.kotak).value.trim()) { toast('Jumlah dan keterangan wajib diisi.', true); return; }
+        try { await updateDoc(doc(db, 'kas_tim', x.id), { tanggal: $('#et', m.kotak).value, jenis: $('#ej', m.kotak).value, jumlah, keterangan: $('#ek', m.kotak).value.trim() }); toast('Diperbarui.'); m.tutup(); } catch (er) { toast(pesanError(er), true); }
+      });
+    }));
+  };
+  sub(onSnapshot(collection(db, 'kas_tim'), (s) => { list = s.docs.map((d) => ({ id: d.id, ...d.data() })); gambar(); }, (e) => { $('#tabelKas').innerHTML = `<div class="ban err">${esc(pesanError(e))}</div>`; }));
+}
