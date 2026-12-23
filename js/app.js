@@ -15,7 +15,7 @@ import { halamanInventarisPelatih, halamanInventarisAtlet, halamanAdminInventari
 import { tampilKas } from './halaman-kas.js';
 import { halamanRekapAbsensi } from './halaman-rekap-absensi.js';
 import { halamanAbsensiPelatih, halamanAbsensiSesiPelatih, halamanAbsensiAtlet, halamanAbsensiSesiAtlet } from './halaman-absensi.js';
-import { halamanKasPelatih, halamanKasAtlet } from './halaman-kas.js';
+import { halamanKasPelatih, halamanKasAtlet, halamanKasTim } from './halaman-kas.js';
 import { halamanHasilAtlet, halamanNotifAtlet } from './halaman-atlet.js';
 import { pantauPenghapusanAdmin, pantauPermintaanPelatih, bersihkanBuktiAbsensi } from './hapus.js';
 import { pantauHapusSesi, adalahAspel } from './hapus-sesi.js';
@@ -184,12 +184,15 @@ async function rute() {
           case 'keanggotaan': return halamanAdminKeanggotaan(p3 || 'siswa');
           case 'norma': return halamanAdminNorma(p3 || 'norma');
           case 'kas': return halamanAdminKas(tampilKas);
+          case 'kastim': return halamanKasTim('admin/kastim');
           case 'inventaris': return halamanAdminInventaris();
           case 'ai': return halamanAdminAi();
           case 'web': return halamanAdminWeb();
           default: location.hash = '#/admin/keanggotaan'; return;
         }
-      case 'op': return p2 === 'poster' ? halamanKelolaPoster() : halamanKelolaBerita();
+      case 'op':
+        if (p2 === 'kas') { if (!S.prof.kasTim) { location.hash = berandaPeran(); return; } return halamanKasTim('op/kas'); }
+        return p2 === 'poster' ? halamanKelolaPoster() : halamanKelolaBerita();
       case 'profil': return halamanProfilTim();
       case 'berita': return halamanBerita(p2, 'berita');
       case 'poster': return halamanPoster('poster');
