@@ -213,10 +213,10 @@ async function tabOperator() {
   const semua = us.docs.map((d) => ({ id: d.id, ...d.data() }));
   const ops = semua.filter((u) => u.role === 'operator'); const adm = semua.filter((u) => u.role === 'admin');
   isi.innerHTML = `<div class="grid g2"><div class="card"><h3>Admin</h3>${adm.map((u) => `<p><b>${esc(u.nama)}</b> <span class="muted">${esc(u.email)}</span></p>`).join('') || '<p class="muted">-</p>'}<p class="muted">Hanya ada satu admin. Akun admin dibuat sekali lewat Firebase Console.</p></div>
-    <div class="card"><h3>Operator (${ops.length} dari ${ID_ADMIN_BATAS.operator})</h3>${ops.map((u) => `<div class="aksi" style="justify-content:space-between;border-bottom:1px solid var(--garis);padding:.4rem 0"><span><b>${esc(u.nama)}</b> <span class="muted">${esc(u.email)}</span></span><button class="kecil bahaya alt cabut" data-id="${esc(u.id)}">Cabut</button></div>`).join('') || '<p class="muted">Belum ada operator.</p>'}</div></div>
+    <div class="card"><h3>Operator (${ops.length} dari ${ID_ADMIN_BATAS.operator})</h3>${ops.map((u) => `<div class="aksi" style="justify-content:space-between;border-bottom:1px solid var(--garis);padding:.4rem 0"><span><b>${esc(u.nama)}</b> <span class="muted">${esc(u.email)}</span></span><span class="aksi"><label style="display:inline-flex;gap:.3rem;align-items:center;font-weight:500;margin:0"><input type="checkbox" class="kt" data-id="${esc(u.id)}" ${u.kasTim ? 'checked' : ''}> Kelola kas team</label><button class="kecil bahaya alt cabut" data-id="${esc(u.id)}">Cabut</button></span></div>`).join('') || '<p class="muted">Belum ada operator.</p>'}<p class="muted">Centang "Kelola kas team" pada operator yang boleh mengelola kas team (misalnya Operator 1). Operator lain hanya mengelola berita dan poster.</p></div></div>
     <div class="card"><h3>Tambah operator</h3>${ops.length >= ID_ADMIN_BATAS.operator ? '<div class="ban">Batas 2 operator tercapai. Cabut salah satu untuk menambah yang baru.</div>' : `<form id="fo" novalidate>
       <div class="row"><div><label for="on">Nama pengguna (untuk masuk)</label><input id="on" required maxlength="40" placeholder="contoh: operator2" autocapitalize="none"></div><div><label for="op">Kata sandi</label><input id="op" type="password" autocomplete="new-password" required></div></div>
-      <button type="submit">Buat akun operator</button><p class="muted">Operator masuk dengan nama pengguna dan kata sandi ini. Operator hanya dapat mengelola berita.</p></form>`}</div>`;
+      <button type="submit">Buat akun operator</button><p class="muted">Operator masuk dengan nama pengguna dan kata sandi ini. Operator mengelola berita dan poster; akses kas team diatur lewat centang di daftar operator.</p></form>`}</div>`;
   const fo = $('#fo');
   if (fo) {
     pasangSandi('op');
@@ -233,7 +233,8 @@ async function tabOperator() {
       } catch (er) { toast(pesanError(er) + (er.uid ? ' (akun terbentuk; atur perannya di Firebase Console)' : ''), true); btn.disabled = false; }
     });
   }
-  $$('.cabut', isi).forEach((b) => b.addEventListener('click', async () => { if (!window.confirm('Cabut peran operator?')) return; try { await updateDoc(doc(db, 'users', b.dataset.id), { role: 'anggota' }); toast('Dicabut.'); halamanAdminKeanggotaan('operator'); } catch (er) { toast(pesanError(er), true); } }));
+  $$('.kt', isi).forEach((c) => c.addEventListener('change', async () => { try { await updateDoc(doc(db, 'users', c.dataset.id), { kasTim: c.checked }); toast(c.checked ? 'Operator ini kini dapat mengelola kas team.' : 'Akses kas team dicabut.'); } catch (er) { toast(pesanError(er), true); c.checked = !c.checked; } }));
+  $$('.cabut', isi).forEach((b) => b.addEventListener('click', async () => { if (!window.confirm('Cabut peran operator?')) return; try { await updateDoc(doc(db, 'users', b.dataset.id), { role: 'anggota', kasTim: false }); toast('Dicabut.'); halamanAdminKeanggotaan('operator'); } catch (er) { toast(pesanError(er), true); } }));
 }
 
 // =================== NORMA TES ===================
