@@ -1,7 +1,7 @@
 // Admin: keanggotaan (ranting, siswa, pelatih, operator), norma tes dan bank latihan, konfigurasi AI, kelola web.
 import {
   F, S, $, $$, esc, fns, sub, hariIni, urutNama, toast, pesanError, kerangka, muatRef, muatPublik, db, auth, judul, namaRanting, hitungUmurIso, lencanaStatus, pasangUnggahFoto, urlAman,
-  pasangSandi, kekuatanSandi, emailSintetis, sinkronStatistik, tglJam, gambarAman,
+  pasangSandi, kekuatanSandi, emailSintetis, sinkronStatistik, tglJam, gambarAman, modal,
 } from './state.js';
 import { KELOMPOK, TES_DEFAULT, USIA_DEFAULT, BANK_DEFAULT, buatNormaContoh } from './norms.js';
 import { CFG_DEFAULT } from './engine.js';
@@ -141,7 +141,7 @@ async function tabPelatih() {
         <label>Tetapkan ranting binaan</label><div>${cek(p.id)}</div><label for="jb_${esc(p.id)}">Jabatan</label><select class="jb" id="jb_${esc(p.id)}"><option value="">Pelatih (nama tampil di profil atlet)</option><option value="aspel">Aspel (asisten pelatih, nama tidak tampil)</option></select><div class="aksi"><button class="kecil hijau setuju">Setujui sebagai pelatih</button><button class="kecil bahaya alt tolak">Tolak</button></div></div>`).join('')}</div>` : ''}
     <div class="card"><h3>Pelatih dan aspel aktif (${aktif.length})</h3>${aktif.map((u) => `<div class="card" data-u="${esc(u.id)}" style="box-shadow:none"><b>${esc(u.nama)}</b> ${u.jabatan === 'aspel' ? '<span class="pill pill-kuning">Aspel</span>' : ''} <span class="muted">${esc(u.email)}</span><div>${cek(u.id, u.rantingList || [])}</div>
       <label>Jabatan</label><select class="jb"><option value="" ${u.jabatan === 'aspel' ? '' : 'selected'}>Pelatih (nama tampil di profil atlet)</option><option value="aspel" ${u.jabatan === 'aspel' ? 'selected' : ''}>Aspel (asisten pelatih, nama tidak tampil)</option></select>
-      <div class="aksi"><button class="kecil simpan">Simpan ranting dan jabatan</button><button class="kecil bahaya alt cabut">Cabut peran pelatih</button></div></div>`).join('') || '<p class="muted">Belum ada pelatih aktif.</p>'}</div>
+      <div class="aksi"><button class="kecil simpan">Simpan ranting dan jabatan</button><button class="kecil alt lihatP">Lihat detail</button><button class="kecil bahaya alt cabut">Cabut peran pelatih</button></div></div>`).join('') || '<p class="muted">Belum ada pelatih aktif.</p>'}</div>
     ${(() => { const mantan = pelatih.filter((p) => ['nonaktif', 'ditolak'].includes(p.status) && !(users.find((u) => u.id === p.id && u.role === 'pelatih'))); return mantan.length ? `<div class="card"><h3>Mantan pelatih (${mantan.length})</h3><p class="muted">Pelatih yang sudah dicabut atau ditolak dan tidak terikat ranting. Hapus data dan akunnya bila sudah tidak diperlukan.</p>${mantan.map((p) => `<div class="aksi" style="justify-content:space-between;border-bottom:1px solid var(--garis);padding:.4rem 0"><span><b>${esc(p.nama)}</b> <span class="muted">${esc(p.email || '')} · ${esc(p.status)}</span></span><button class="kecil bahaya hpl" data-id="${esc(p.id)}" data-nama="${esc(p.nama)}">Hapus data dan akun</button></div>`).join('')}</div>` : ''; })()}
     <p class="muted">Pelatih tidak dapat mengubah ranting sendiri. Ranting yang ditetapkan di sini menentukan atlet dan data yang dapat dikelola pelatih.</p>`;
   $$('.hpl', isi).forEach((b) => b.addEventListener('click', async () => {
@@ -169,6 +169,18 @@ async function tabPelatih() {
       const rl = ambil(el); if (!rl.length) { toast('Pelatih harus memegang minimal satu ranting.', true); return; }
       const jb = $('.jb', el).value;
       try { await updateDoc(doc(db, 'users', el.dataset.u), { rantingList: rl, jabatan: jb }); users = users.map((u) => (u.id === el.dataset.u ? { ...u, rantingList: rl, jabatan: jb } : u)); toast('Tersimpan.'); await muatUlang(); } catch (er) { toast(pesanError(er), true); }
+    });
+    $('.lihatP', el).addEventListener('click', () => {
+      const u = users.find((x) => x.id === el.dataset.u) || {}; const p = pelatih.find((x) => x.id === el.dataset.u) || {};
+      const baris = (k, v) => `<tr><th style="width:42%;text-align:left">${esc(k)}</th><td>${v === '' || v == null ? '<span class="muted">belum diisi</span>' : esc(v)}</td></tr>`;
+      const rl = (u.rantingList || []).map(namaRanting).join(', ');
+      const m = modal(`<h2>${esc(p.nama || u.nama)} ${u.jabatan === 'aspel' ? '<span class="pill pill-kuning">Aspel</span>' : ''}</h2>
+        ${p.profilLengkap ? '' : '<div class="ban">Pelatih ini belum melengkapi biodatanya.</div>'}
+        <div class="aksi" style="gap:1rem;align-items:flex-start"><div class="pratinjau">${p.foto ? `<img src="${esc(gambarAman(p.foto))}" alt="Foto">` : '<span class="muted">tanpa foto</span>'}</div>
+        <div class="gulir" style="flex:1"><table>${baris('Ranting dibina', rl)}${baris('Jabatan', u.jabatan === 'aspel' ? 'Aspel (asisten pelatih)' : 'Pelatih')}${baris('NIK', p.nik)}${baris('NIA', p.nia)}${baris('Email', p.email || u.email)}
+        ${baris('Tempat, tanggal lahir', [p.tempatLahir, p.tglLahir].filter(Boolean).join(', '))}${baris('Jenis kelamin', p.jk === 'L' ? 'Laki-laki' : p.jk === 'P' ? 'Perempuan' : '')}${baris('Tingkat sabuk', p.sabuk)}${baris('No. WhatsApp', p.noWa)}${baris('Alamat domisili', p.alamat)}</table></div></div>
+        <div class="aksi"><button type="button" class="alt" id="tb">Tutup</button></div>`, { lebar: 760 });
+      $('#tb', m.kotak).addEventListener('click', m.tutup);
     });
     $('.cabut', el).addEventListener('click', async () => {
       if (!window.confirm('Cabut peran pelatih? Akun kembali menjadi akun biasa tanpa akses ranting.')) return;
