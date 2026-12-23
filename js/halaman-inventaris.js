@@ -10,13 +10,13 @@ const pcsTeks = (x) => (typeof x.jumlahPcs === 'string' ? esc(x.jumlahPcs) : `${
 const angka = (n) => Number(n || 0).toLocaleString('id-ID');
 const satuanTeks = (x) => `${angka(x.jumlahSatuan)} ${esc(x.satuan || '')}`.trim();
 const tglPj = (x) => (x.tanggal ? esc(tglPanjang(x.tanggal)) : '<span class="muted">-</span>');
-const KOLOM = '<th>No</th><th>Nama alat</th><th>Keterangan</th><th>Jumlah satuan</th><th>Jumlah /pcs</th><th>PJ</th><th>Tanggal</th>';
+const KOLOM = '<th>No</th><th>Nama alat</th><th>Keterangan</th><th>Jumlah Keseluruhan</th><th>Jumlah /pcs</th><th>PJ</th><th>Tanggal</th>';
 
 function bacaForm(k) {
   const v = (id) => $(id, k).value.trim();
   const d = { nama: v('#in'), keterangan: v('#ik'), jumlahSatuan: Number(v('#is')), satuan: v('#it'), jumlahPcs: v('#ip').replace(/\s+/g, '') };
   if (!d.nama) return { salah: 'Isi nama alat.' };
-  if (!(d.jumlahSatuan >= 0) || !Number.isFinite(d.jumlahSatuan)) return { salah: 'Jumlah satuan harus berupa angka 0 atau lebih.' };
+  if (!(d.jumlahSatuan >= 0) || !Number.isFinite(d.jumlahSatuan)) return { salah: 'Jumlah Keseluruhan harus berupa angka 0 atau lebih.' };
   if (/^\d+$/.test(d.jumlahPcs)) d.jumlahPcs = Math.round(Number(d.jumlahPcs));
   else if (!/^\d{1,4}\/\d{1,4}$/.test(d.jumlahPcs)) return { salah: 'Jumlah /pcs diisi angka (contoh 50) atau pembagian dengan tanda / (contoh 1/6).' };
   d.jumlahSatuan = Math.round(d.jumlahSatuan * 100) / 100; 
@@ -24,7 +24,7 @@ function bacaForm(k) {
 }
 const isianAlat = (x = {}) => `<div class="row"><div><label for="in">Nama alat</label><input id="in" maxlength="100" required value="${esc(x.nama || '')}" placeholder="contoh: Cone mangkok"></div>
   <div><label for="ik">Keterangan</label><input id="ik" maxlength="200" value="${esc(x.keterangan || '')}" placeholder="contoh: warna oranye"></div></div>
-  <div class="row"><div><label for="is">Jumlah satuan</label><input id="is" type="number" min="0" step="any" inputmode="decimal" required value="${esc(x.jumlahSatuan ?? '')}" placeholder="1"></div>
+  <div class="row"><div><label for="is">Jumlah Keseluruhan</label><input id="is" type="number" min="0" step="any" inputmode="decimal" required value="${esc(x.jumlahSatuan ?? '')}" placeholder="1"></div>
   <div><label for="it">Satuan</label><input id="it" maxlength="20" value="${esc(x.satuan || '')}" placeholder="set"></div>
   <div><label for="ip">Jumlah /pcs (boleh 1/6, 2/6, dst.)</label><input id="ip" type="text" inputmode="text" maxlength="20" pattern="[0-9/ ]*" required value="${esc(x.jumlahPcs ?? '')}" placeholder="50 atau 1/6" autocomplete="off"></div></div>`;
 
@@ -36,7 +36,7 @@ export function halamanInventarisPelatih() {
   if (!r) { $('#isi').innerHTML = tanpaRanting(); return; }
   let list = [];
   $('#isi').innerHTML = `<div class="card"><h3>Tambah alat (${esc(namaRanting(r))})</h3><form id="fi" novalidate>${isianAlat({}, true)}
-    <p class="muted">Contoh: Cone mangkok, jumlah satuan 1, satuan set, jumlah /pcs 50. Untuk alat yang dibawa bergiliran satu per orang, tulis tiap alat di barisnya sendiri dengan jumlah /pcs 1/6, 2/6, dan seterusnya. Kolom PJ dan tanggal terisi otomatis saat atlet menekan "Saya bawa".</p><button type="submit">Simpan alat</button></form></div><div id="tabelInv"><p class="loading">Memuat...</p></div>`;
+    <p class="muted">Contoh: Cone mangkok, jumlah Keseluruhan 1, satuan set, jumlah /pcs 50. Untuk alat yang dibawa bergiliran satu per orang, tulis tiap alat di barisnya sendiri dengan jumlah /pcs 1/6, 2/6, dan seterusnya. Kolom PJ dan tanggal terisi otomatis saat atlet menekan "Saya bawa".</p><button type="submit">Simpan alat</button></form></div><div id="tabelInv"><p class="loading">Memuat...</p></div>`;
   $('#fi').addEventListener('submit', async (e) => {
     e.preventDefault();
     const h = bacaForm($('#fi')); if (h.salah) { toast(h.salah, true); return; }
