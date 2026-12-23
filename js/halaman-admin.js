@@ -202,7 +202,7 @@ async function tabHapus() {
       <p class="muted">Alur: admin memilih atlet di tab Siswa, pelatih ranting menerima popup dan menyetujui, lalu data atlet dan akun loginnya dihapus otomatis saat halaman admin terbuka. Email login atlet dilepaskan (dapat dipakai mendaftar lagi) begitu atlet itu membuka halaman masuk satu kali; atau hapus langsung di Firebase Console, Authentication.</p></div>`;
     $$('.bt', isi).forEach((b) => b.addEventListener('click', async () => { try { await updateDoc(doc(db, 'permintaan_hapus', b.dataset.id), { status: 'dibatalkan' }); toast('Permintaan dibatalkan.'); } catch (e) { toast(pesanError(e), true); } }));
     $$('.hr', isi).forEach((b) => b.addEventListener('click', async () => { try { await deleteDoc(doc(db, 'permintaan_hapus', b.dataset.id)); } catch (e) { toast(pesanError(e), true); } }));
-    $$('.jl', isi).forEach((b) => b.addEventListener('click', async () => { const d = docs.find((x) => x.id === b.dataset.id); b.disabled = true; try { const h = await jalankanPermintaan(d); if (h) toast(h.gagal.length ? 'Sebagian gagal: ' + h.gagal[0] : `${h.sukses} atlet dihapus.`, h.gagal.length > 0); } catch (e) { toast(pesanError(e), true); } }));
+    $$('.jl', isi).forEach((b) => b.addEventListener('click', async () => { const d = docs.find((x) => x.id === b.dataset.id); b.disabled = true; try { const h = await jalankanPermintaan(d); if (h) toast(h.gagal.length ? 'Sebagian gagal: ' + h.gagal[0] : `${h.sukses} atlet dihapus.`, h.gagal.length > 0); } catch (e) { toast(pesanError(e), true); } finally { b.disabled = false; } }));
   };
   sub(F.onSnapshot(collection(db, 'permintaan_hapus'), (s) => gambar(s.docs), (e) => { isi.innerHTML = `<div class="ban err">${esc(pesanError(e))}</div>`; }));
 }
