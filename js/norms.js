@@ -130,12 +130,13 @@ export function skorKelompok(poinMap, tesList) {
 const rata = (arr) => (arr.length ? arr.reduce((x, y) => x + y, 0) / arr.length : null);
 
 // hasilList: [{tanggal:'YYYY-MM-DD', nilai:{tesId:angka}, sisi:{tesId:{kiri,kanan}}}]
-// Aturan sama dengan program PHP lama:
-//  1. ambil sesi terakhir (maks 6) yang punya hasil,
-//  2. rata-ratakan nilai mentah tiap tes,
-//  3. ubah rata-rata itu menjadi kategori/poin memakai norma sesuai usia dan jenis kelamin,
+// Aturan sesuai proposal (Gambar 3.2, Subbab 3.4.2):
+//  1. ambil sesi terakhir (maks 6) yang punya hasil; bila sesi kurang dari 6 dipakai semua sesi yang ada,
+//  2. tiap angka di tiap sesi diubah menjadi kategori dan poin 1-5 memakai norma sesuai usia (pada tanggal sesi itu) dan jenis kelamin,
+//  3. poin tiap tes = rata-rata poin dari sesi yang punya hasil tes itu (sesi tanpa hasil tes itu dilewati),
 //  4. nilai tiap kelompok biomotorik = rata-rata poin tes anggotanya (satu tes boleh ada di beberapa kelompok),
-//  5. nilai akhir = rata-rata poin semua tes yang punya poin.
+//  5. nilai akhir = rata-rata poin semua tes yang punya poin, lalu diubah menjadi huruf A-E.
+// Kategori tes pada tabel rekap berasal dari rata-rata poin yang dibulatkan ke bilangan bulat terdekat (0,5 ke atas naik).
 export function hitungProfil(anggota, hasilList, tesList, usiaList, jumlahSesi = 6) {
   const urut = [...hasilList].sort((a, b) => String(b.tanggal).localeCompare(String(a.tanggal))).slice(0, jumlahSesi);
   const sesi = urut.map((h) => {
@@ -152,15 +153,15 @@ export function hitungProfil(anggota, hasilList, tesList, usiaList, jumlahSesi =
     });
     return { id: h.id, sesiId: h.sesiId || h.id, tanggal: h.tanggal, umur, usia: u, poin, tanpaNorma, nilai: h.nilai || {}, sisi: h.sisi || {}, kelompok: skorKelompok(poin, tesList) };
   });
-  const usiaTerakhir = sesi[0] ? sesi[0].usia : null;
   const rataNilai = {}, poinTesRata = {}, kategoriTes = {};
   tesList.forEach((t) => {
     const v = sesi.map((s) => s.nilai[t.id]).filter((x) => x != null && x !== '' && !isNaN(Number(x))).map(Number);
-    if (!v.length) return;
-    rataNilai[t.id] = rata(v);
-    const cut = usiaTerakhir && t.norma ? t.norma[`${usiaTerakhir.id}_${anggota.jk}`] : null;
-    const p = poinTes(rataNilai[t.id], t, cut);
-    if (p != null) { poinTesRata[t.id] = p; kategoriTes[t.id] = KATEGORI[p - 1].kode; }
+    if (v.length) rataNilai[t.id] = rata(v); // rata-rata angka mentah, hanya untuk ditampilkan
+    const pv = sesi.map((s) => s.poin[t.id]).filter((x) => x != null);
+    if (!pv.length) return;
+    const p = rata(pv);
+    poinTesRata[t.id] = p;
+    kategoriTes[t.id] = KATEGORI[Math.min(5, Math.max(1, Math.floor(p + 0.5))) - 1].kode;
   });
   const kelompok = skorKelompok(poinTesRata, tesList);
   const semuaPoin = Object.values(poinTesRata);
