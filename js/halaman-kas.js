@@ -31,8 +31,17 @@ export function tampilKas(list, ubah) {
 
 export function halamanKasPelatih() {
   const r = rantingAktif();
-  kerangka(`${judul('Kas', 'Catat pemasukan dan pengeluaran kas ranting. Hanya pelatih yang dapat mengubah; atlet hanya melihat.')}${pilihRantingHtml()}<div id="isi"><p class="loading">Memuat...</p></div>`, 'p/kas');
+  kerangka(`${judul('Kas', 'Catat pemasukan dan pengeluaran kas ranting. Hanya pelatih yang dapat mengubah; atlet hanya melihat.')}<div class="aksi"><button type="button" class="alt" id="infoKasTim">Info kas team</button></div>${pilihRantingHtml()}<div id="isi"><p class="loading">Memuat...</p></div>`, 'p/kas');
   bindRantingPilih();
+  $('#infoKasTim').addEventListener('click', async (e) => {
+    const b = e.currentTarget; b.disabled = true;
+    try {
+      const s = await F.getDocs(collection(db, 'kas_tim'));
+      const m = modal(`<h2>Info kas team</h2><p class="muted">Transparansi kas tim MS CLUB (hanya dapat dilihat).</p>${tampilKas(s.docs.map((d) => ({ id: d.id, ...d.data() })), false)}<div class="aksi"><button type="button" class="alt" id="tb">Tutup</button></div>`, { lebar: 980 });
+      $('#tb', m.kotak).addEventListener('click', m.tutup);
+    } catch (er) { toast(pesanError(er), true); }
+    b.disabled = false;
+  });
   if (!r) { $('#isi').innerHTML = tanpaRanting(); return; }
   let list = [];
   $('#isi').innerHTML = `<div class="card"><h3>Tambah catatan kas ${esc(namaRanting(r))}</h3><form id="fk" novalidate><div class="row">
