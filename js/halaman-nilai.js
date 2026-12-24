@@ -16,10 +16,10 @@ export function rekapHtml(profil) {
   const sesiUrut = [...profil.sesi].reverse();
   const baris = S.tes.map((t) => {
     const rn = profil.rataNilai[t.id]; const kt = profil.kategoriTes[t.id]; const poin = profil.poinTes[t.id];
-    return `<tr><td>${esc(t.nama)}</td>${sesiUrut.map((s) => `<td class="angka">${s.nilai[t.id] == null ? '-' : esc(t.id === 'vo2max' ? tulisLevel(s.nilai[t.id]) : s.nilai[t.id])}</td>`).join('')}<td class="angka"><b>${rn == null ? '-' : esc(t.id === 'vo2max' ? tulisLevel(rn) : Number(rn).toFixed(1).replace(/\.0$/, ''))}</b> <span class="muted">${esc(t.satuan)}</span></td><td>${kt ? `<span class="badge ${kt}">${kt}</span> ${poin}` : '<span class="muted">-</span>'}</td></tr>`;
+    return `<tr><td>${esc(t.nama)}</td>${sesiUrut.map((s) => `<td class="angka">${s.nilai[t.id] == null ? '-' : esc(t.id === 'vo2max' ? tulisLevel(s.nilai[t.id]) : s.nilai[t.id])}</td>`).join('')}<td class="angka"><b>${rn == null ? '-' : esc(t.id === 'vo2max' ? tulisLevel(rn) : Number(rn).toFixed(1).replace(/\.0$/, ''))}</b> <span class="muted">${esc(t.satuan)}</span></td><td>${kt ? `<span class="badge ${kt}">${kt}</span> ${Number(poin).toFixed(1).replace('.', ',').replace(/,0$/, '')}` : '<span class="muted">-</span>'}</td></tr>`;
   }).join('');
   return `<div class="gulir"><table><tr><th>Tes</th>${sesiUrut.map((s) => `<th>${esc(s.tanggal)}</th>`).join('')}<th>Rata-rata</th><th>Kategori</th></tr>${baris}</table></div>
-    <p class="muted">Rata-rata dihitung dari ${profil.jumlahSesi} sesi terakhir (maks. 6). Kategori: SK sangat kurang, K kurang, C cukup, B baik, SB sangat baik, dihitung dari norma sesuai usia dan jenis kelamin.</p>`;
+    <p class="muted">Rata-rata angka dihitung dari ${profil.jumlahSesi} sesi terakhir (maks. 6; bila sesi kurang dari 6, dipakai semua sesi yang ada). Tiap angka lebih dulu diubah menjadi poin 1 sampai 5 menurut norma usia dan jenis kelamin, lalu poin dirata-ratakan. Kategori: SK sangat kurang, K kurang, C cukup, B baik, SB sangat baik (dari rata-rata poin yang dibulatkan).</p>`;
 }
 export const kelompokHtml = (profil) => `<div class="gulir"><table><tr><th>Kelompok</th><th class="angka">Nilai (1-5)</th></tr>${KELOMPOK.map((k) => `<tr><td>${esc(k.nama)}</td><td class="angka">${f1(profil.kelompok[k.id])}</td></tr>`).join('')}</table></div>`;
 
