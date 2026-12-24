@@ -451,7 +451,7 @@ service cloud.firestore {
     // ---------- kas team (kas tim MS CLUB di luar kas ranting): admin dan operator yang diberi akses kasTim oleh admin ----------
     function kasTim() { return admin() || (operator() && profil().get('kasTim', false) == true); }
     match /kas_tim/{id} {
-      allow read: if kasTim();
+      allow read: if kasTim() || pelatih(); // pelatih hanya melihat (transparansi); atlet tidak
       allow create: if kasTim()
         && request.resource.data.keys().hasOnly(['tanggal', 'jenis', 'jumlah', 'keterangan', 'oleh', 'dibuatPada'])
         && request.resource.data.jenis in ['masuk', 'keluar']
