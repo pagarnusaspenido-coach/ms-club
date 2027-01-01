@@ -5,7 +5,7 @@ import {
 } from './state.js';
 import { KELOMPOK, TES_DEFAULT, USIA_DEFAULT, BANK_DEFAULT, buatNormaContoh } from './norms.js';
 import { CFG_DEFAULT } from './engine.js';
-import { buatAkunOrang, klaimNik } from './akun.js';
+import { buatAkunOrang, klaimNik, SANDI_PELATIH, emailUntukAtlet } from './akun.js';
 import { tanyaGemini, lupakanKunci } from './gemini.js';
 import { ajukanHapusAtlet, hapusPelatih, jalankanPermintaan } from './hapus.js';
 import { ubahStatus, dialogData, dialogSurat } from './halaman-atlet-pelatih.js';
@@ -127,6 +127,55 @@ async function sinkronPelatih(usersList) {
   }
 }
 
+// Admin menambah pelatih secara manual: akun dibuat dengan sandi bawaan, langsung aktif, ranting dan jabatan langsung ditetapkan.
+function dialogTambahPelatih(cek, users, muatUlang) {
+  const m = modal(`<h2>Tambah pelatih</h2>
+    <p class="muted">Pelatih langsung aktif. Masuk dengan nama lengkap, NIK, atau email, memakai kata sandi awal <b>${esc(SANDI_PELATIH)}</b>, lalu diminta membuat kata sandi baru. Kolom lain (foto, tempat dan tanggal lahir, sabuk, alamat) dilengkapi pelatih sendiri setelah masuk.</p>
+    <form id="ftp" novalidate>
+      <div class="row"><div><label for="tp_nama">Nama lengkap</label><input id="tp_nama" maxlength="80" required></div>
+      <div><label for="tp_nik">NIK (16 digit)</label><input id="tp_nik" inputmode="numeric" maxlength="16" required></div></div>
+      <div class="row"><div><label for="tp_email">Email (boleh kosong)</label><input id="tp_email" type="email" maxlength="120"></div>
+      <div><label for="tp_wa">No. WhatsApp (boleh kosong)</label><input id="tp_wa" inputmode="tel" maxlength="20"></div>
+      <div><label for="tp_nia">NIA (boleh kosong)</label><input id="tp_nia" maxlength="30"></div></div>
+      <label>Ranting binaan</label><div id="tp_ranting">${cek('baru')}</div>
+      <label for="tp_jb">Jabatan</label><select id="tp_jb"><option value="">Pelatih (nama tampil di profil atlet)</option><option value="aspel">Aspel (asisten pelatih, nama tidak tampil)</option></select>
+      <p class="muted">Bila email kosong, akun dibuat dengan NIK sebagai pengenal masuk.</p>
+      <div class="aksi"><button type="submit">Tambahkan pelatih</button><button type="button" class="alt" id="tp_batal">Batal</button></div>
+    </form>`, { lebar: 640 });
+  $('#tp_batal', m.kotak).addEventListener('click', m.tutup);
+  $('#ftp', m.kotak).addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const g = (k) => $('#tp_' + k, m.kotak).value.trim();
+    const nama = g('nama'), nik = g('nik'), emailIsi = g('email').toLowerCase(), wa = g('wa'), nia = g('nia'), jb = g('jb');
+    const rl = $$('.pg', m.kotak).filter((c) => c.checked).map((c) => c.value);
+    if (!nama) { toast('Nama lengkap wajib diisi.', true); return; }
+    if (!/^\d{16}$/.test(nik)) { toast('NIK harus 16 digit angka.', true); return; }
+    if (emailIsi && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailIsi)) { toast('Email tidak valid.', true); return; }
+    if (wa && !/^[0-9+][0-9 \-]{7,18}$/.test(wa)) { toast('Nomor WhatsApp tidak valid.', true); return; }
+    if (!rl.length) { toast('Pilih minimal satu ranting binaan.', true); return; }
+    const email = emailUntukAtlet(emailIsi, nik);
+    if (users.some((u) => String(u.email).toLowerCase() === email)) { toast('Email atau NIK ini sudah dipakai akun lain.', true); return; }
+    const btn = $('#ftp button[type=submit]', m.kotak); btn.disabled = true; S.sibuk = true;
+    let uid = null;
+    try {
+      uid = await buatAkunOrang({
+        email, sandi: SANDI_PELATIH, nama, nik, wajibGanti: true,
+        sesudah: async (k, id) => setDoc(doc(k.db, 'pelatih', id), {
+          nama, email: emailIsi, nik, nia, noWa: wa, tempatLahir: '', tglLahir: '', jk: 'L', sabuk: '', alamat: '', foto: '',
+          rantingMinta: rl.map(namaRanting).join(', ').slice(0, 100), status: 'pending', profilLengkap: false, dibuatPada: serverTimestamp(), diperbarui: serverTimestamp(),
+        }),
+      });
+      await updateDoc(doc(db, 'users', uid), { role: 'pelatih', jabatan: jb, rantingList: rl });
+      await updateDoc(doc(db, 'pelatih', uid), { status: 'aktif' });
+      m.tutup(); toast(`Pelatih ${nama} ditambahkan dan langsung aktif. Kata sandi awal: ${SANDI_PELATIH}.`);
+      await muatUlang();
+    } catch (er) {
+      toast(er && er.uid ? `Akun terbuat tetapi pengaturan belum selesai: ${pesanError(er)}. Cek daftar "Menunggu persetujuan" lalu setujui manual.` : pesanError(er), true);
+      btn.disabled = false;
+    } finally { S.sibuk = false; }
+  });
+}
+
 async function tabPelatih() {
   const isi = $('#isi');
   const [us, ps] = await Promise.all([getDocs(collection(db, 'users')), getDocs(collection(db, 'pelatih'))]);
@@ -136,14 +185,15 @@ async function tabPelatih() {
   const cek = (id, pilih = []) => S.ranting.map((r) => `<label style="display:inline-block;margin:.1rem .8rem .1rem 0;font-weight:500"><input type="checkbox" class="pg" value="${esc(r.id)}" ${pilih.includes(r.id) ? 'checked' : ''}> ${esc(r.nama)}</label>`).join('') || '<span class="muted">Buat ranting dulu.</span>';
   const menunggu = pelatih.filter((p) => p.status === 'pending');
   const aktif = users.filter((u) => u.role === 'pelatih').sort(urutNama);
-  isi.innerHTML = `${menunggu.length ? `<div class="card"><h3>Menunggu persetujuan (${menunggu.length})</h3>${menunggu.map((p) => `<div class="card" data-p="${esc(p.id)}" style="box-shadow:none"><div class="aksi" style="gap:1rem"><div class="pratinjau">${p.foto ? `<img src="${esc(gambarAman(p.foto))}" alt="">` : '<span class="muted">tanpa foto</span>'}</div>
+  isi.innerHTML = `<div class="card"><div class="aksi"><button id="tambahPel">+ Tambah pelatih</button></div><p class="muted">Pelatih yang ditambahkan admin langsung aktif tanpa persetujuan. Kata sandi awalnya <b>${esc(SANDI_PELATIH)}</b> (huruf kecil semua, tanpa spasi) dan wajib diganti saat masuk pertama. Pelatih yang mendaftar sendiri tetap menunggu persetujuan di bawah.</p></div>${menunggu.length ? `<div class="card"><h3>Menunggu persetujuan (${menunggu.length})</h3>${menunggu.map((p) => `<div class="card" data-p="${esc(p.id)}" style="box-shadow:none"><div class="aksi" style="gap:1rem"><div class="pratinjau">${p.foto ? `<img src="${esc(gambarAman(p.foto))}" alt="">` : '<span class="muted">tanpa foto</span>'}</div>
         <div><b>${esc(p.nama)}</b><div class="muted">${esc(p.email)}</div><div class="muted">Biodata lengkap diisi pelatih saat pertama kali masuk setelah disetujui.</div></div></div>
         <label>Tetapkan ranting binaan</label><div>${cek(p.id)}</div><label for="jb_${esc(p.id)}">Jabatan</label><select class="jb" id="jb_${esc(p.id)}"><option value="">Pelatih (nama tampil di profil atlet)</option><option value="aspel">Aspel (asisten pelatih, nama tidak tampil)</option></select><div class="aksi"><button class="kecil hijau setuju">Setujui sebagai pelatih</button><button class="kecil bahaya alt tolak">Tolak</button></div></div>`).join('')}</div>` : ''}
-    <div class="card"><h3>Pelatih dan aspel aktif (${aktif.length})</h3>${aktif.map((u) => `<div class="card" data-u="${esc(u.id)}" style="box-shadow:none"><b>${esc(u.nama)}</b> ${u.jabatan === 'aspel' ? '<span class="pill pill-kuning">Aspel</span>' : ''} <span class="muted">${esc(u.email)}</span><div>${cek(u.id, u.rantingList || [])}</div>
+    <div class="card"><h3>Pelatih dan aspel aktif (${aktif.length})</h3>${aktif.map((u) => `<div class="card" data-u="${esc(u.id)}" style="box-shadow:none"><b>${esc(u.nama)}</b> ${u.jabatan === 'aspel' ? '<span class="pill pill-kuning">Aspel</span>' : ''} <span class="muted">${esc(String(u.email).endsWith('@msclub.invalid') ? 'masuk dengan NIK' : u.email)}</span><div>${cek(u.id, u.rantingList || [])}</div>
       <label>Jabatan</label><select class="jb"><option value="" ${u.jabatan === 'aspel' ? '' : 'selected'}>Pelatih (nama tampil di profil atlet)</option><option value="aspel" ${u.jabatan === 'aspel' ? 'selected' : ''}>Aspel (asisten pelatih, nama tidak tampil)</option></select>
       <div class="aksi"><button class="kecil simpan">Simpan ranting dan jabatan</button><button class="kecil alt lihatP">Lihat detail</button><button class="kecil bahaya alt cabut">Cabut peran pelatih</button></div></div>`).join('') || '<p class="muted">Belum ada pelatih aktif.</p>'}</div>
     ${(() => { const mantan = pelatih.filter((p) => ['nonaktif', 'ditolak'].includes(p.status) && !(users.find((u) => u.id === p.id && u.role === 'pelatih'))); return mantan.length ? `<div class="card"><h3>Mantan pelatih (${mantan.length})</h3><p class="muted">Pelatih yang sudah dicabut atau ditolak dan tidak terikat ranting. Hapus data dan akunnya bila sudah tidak diperlukan.</p>${mantan.map((p) => `<div class="aksi" style="justify-content:space-between;border-bottom:1px solid var(--garis);padding:.4rem 0"><span><b>${esc(p.nama)}</b> <span class="muted">${esc(p.email || '')} · ${esc(p.status)}</span></span><button class="kecil bahaya hpl" data-id="${esc(p.id)}" data-nama="${esc(p.nama)}">Hapus data dan akun</button></div>`).join('')}</div>` : ''; })()}
     <p class="muted">Pelatih tidak dapat mengubah ranting sendiri. Ranting yang ditetapkan di sini menentukan atlet dan data yang dapat dikelola pelatih.</p>`;
+  $('#tambahPel', isi).addEventListener('click', () => dialogTambahPelatih(cek, users, muatUlangDaftar));
   $$('.hpl', isi).forEach((b) => b.addEventListener('click', async () => {
     if (!window.confirm(`Hapus seluruh data dan akun login ${b.dataset.nama}? Tindakan ini tidak dapat dibatalkan.`)) return;
     b.disabled = true;
@@ -152,6 +202,7 @@ async function tabPelatih() {
   }));
   const ambil = (el) => $$('.pg', el).filter((c) => c.checked).map((c) => c.value);
   const muatUlang = async () => { await sinkronPelatih(users); halamanAdminKeanggotaan('pelatih'); };
+  const muatUlangDaftar = async () => { try { const u2 = await getDocs(collection(db, 'users')); await sinkronPelatih(u2.docs.map((d) => ({ id: d.id, ...d.data() }))); } catch (e) { /* daftar publik disamakan lain kali */ } halamanAdminKeanggotaan('pelatih'); };
   $$('[data-p]', isi).forEach((el) => {
     $('.setuju', el).addEventListener('click', async () => {
       const rl = ambil(el); if (!rl.length) { toast('Pilih minimal satu ranting.', true); return; }

@@ -4,6 +4,7 @@ import { kunciLogin, emailSintetis, NIK_OK } from './util.js';
 
 const { doc, getDoc, setDoc, serverTimestamp } = F;
 export const SANDI_AWAL = 'MSatlet123'; // sandi bawaan akun yang dibuatkan pelatih; wajib diganti saat masuk pertama.
+export const SANDI_PELATIH = 'pelatihms'; // sandi bawaan akun pelatih yang ditambahkan admin; wajib diganti saat masuk pertama.
 
 // Menulis kunci peta login yang belum ada (hanya create; tidak menimpa milik orang lain).
 export async function tulisPeta(dbX, uid, email, { nama, nik, username } = {}) {
@@ -63,7 +64,7 @@ export async function masukDengan(pengenal, sandi) {
 
 // Membuat akun Firebase Auth untuk orang lain tanpa mengeluarkan pembuat dari sesinya.
 // Akun baru menulis dokumen users dan peta login-nya sendiri (sesuai aturan keamanan), lalu keluar dari aplikasi kedua.
-export async function buatAkunOrang({ email, sandi = SANDI_AWAL, nama, nik, username, wajibGanti = true }) {
+export async function buatAkunOrang({ email, sandi = SANDI_AWAL, nama, nik, username, wajibGanti = true, sesudah = null }) {
   if (await nikTerpakai(db, nik)) throw galatNik(); // cek dahulu sebelum akun dibuat
   const k = F.appSekunder();
   email = String(email).toLowerCase();
@@ -73,6 +74,7 @@ export async function buatAkunOrang({ email, sandi = SANDI_AWAL, nama, nik, user
     await setDoc(doc(k.db, 'users', uid), { nama, email, role: 'anggota', dibuatPada: serverTimestamp(), wajibGantiSandi: wajibGanti });
     await klaimNik(k.db, uid, nik);
     await tulisPeta(k.db, uid, email, { nama, nik, username });
+    if (sesudah) await sesudah(k, uid); // mis. menulis dokumen pelatih atas nama akun baru (sesuai aturan keamanan)
   } catch (e) {
     if (e && e.code === 'nik-ganda') { try { await cred.user.delete(); } catch (e3) { /* abaikan */ } } else e.uid = uid;
     throw e;

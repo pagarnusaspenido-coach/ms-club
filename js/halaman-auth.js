@@ -137,7 +137,7 @@ export function halamanLupa() {
 // ---------------- ganti sandi wajib (akun yang dibuatkan pelatih) ----------------
 export function halamanGantiSandi() {
   kerangka(`<div class="kotak"><div class="kotak-auth">${kepala('Buat kata sandi baru')}
-    <div class="ban">Akun Anda dibuat oleh pelatih dengan kata sandi awal. Demi keamanan, buat kata sandi baru sebelum melanjutkan.</div>
+    <div class="ban">Akun Anda dibuat oleh pelatih atau admin dengan kata sandi awal. Demi keamanan, buat kata sandi baru sebelum melanjutkan.</div>
     <form id="fg" novalidate><label for="g1">Kata sandi baru</label><input id="g1" type="password" autocomplete="new-password" required>
       <label for="g2">Ulangi kata sandi baru</label><input id="g2" type="password" autocomplete="new-password" required>
       <button type="submit" style="width:100%">Simpan dan lanjutkan</button></form>

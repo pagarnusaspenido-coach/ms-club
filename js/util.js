@@ -42,9 +42,9 @@ export function kekuatanSandi(pw) {
   if (/[a-z]/.test(p) && /[A-Z]/.test(p)) skor++;
   if (/\d/.test(p)) skor++;
   if (/[^A-Za-z0-9]/.test(p)) skor++;
-  if (/^(password|12345678|qwerty|msatlet123|msclub)/i.test(p)) skor = Math.min(skor, 1);
+  if (/^(password|12345678|qwerty|msatlet123|pelatihms|msclub)/i.test(p)) skor = Math.min(skor, 1);
   const label = ['Sangat lemah', 'Lemah', 'Cukup', 'Kuat', 'Sangat kuat', 'Sangat kuat'][p.length ? skor : 0];
-  const ok = p.length >= 8 && /[A-Za-z]/.test(p) && /\d/.test(p) && skor >= 2 && !/^msatlet123$/i.test(p);
+  const ok = p.length >= 8 && /[A-Za-z]/.test(p) && /\d/.test(p) && skor >= 2 && !/^(msatlet123|pelatihms)$/i.test(p);
   return { skor: Math.min(skor, 4), label: p.length ? label : '', ok };
 }
 export function pasangSandi(inputId, { meter = true } = {}) {
@@ -216,7 +216,7 @@ export function unduhTeks(nama, teks, tipe = 'text/csv') {
   const b = new Blob([teks], { type: tipe + ';charset=utf-8' }); const a = document.createElement('a');
   a.href = URL.createObjectURL(b); a.download = nama; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
 }
-export const SABUK = ['Pemula','Dasar', 'Putih', 'Kuning', 'Merah', 'Biru', 'Cokelat', 'Hitam I', 'Hitam II', 'Hitam III'];
+export const SABUK = ['Dasar', 'Putih', 'Kuning', 'Merah', 'Biru', 'Cokelat', 'Hitam I', 'Hitam II', 'Hitam III'];
 export const optSabuk = (v) => `<option value="">-- pilih --</option>${SABUK.map((s) => `<option ${s === v ? 'selected' : ''}>${s}</option>`).join('')}${v && !SABUK.includes(v) ? `<option selected>${esc(v)}</option>` : ''}`;
 
 // ---------- lokasi (untuk bukti izin/sakit) ----------
